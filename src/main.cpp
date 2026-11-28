@@ -16,6 +16,7 @@
 #include "applibrary.h"
 #include "appwindows.h"
 #include "gamepad.h"
+#include "tvwatch.h"
 
 #ifdef HAVE_LAYER_SHELL
 #include <LayerShellQt/Window>
@@ -207,6 +208,9 @@ int main(int argc, char *argv[])
         QDir().mkpath(data + "/" + folder);
 
     Gamepad gamepad(nullptr);
+
+    // A TV plugged into the HDMI port is noticed, and its sound used
+    TvWatch tvWatch;
 
     PictureKeepingNetworkFactory networkFactory;            // made before the engine, so it outlives it
     QQmlApplicationEngine engine;
