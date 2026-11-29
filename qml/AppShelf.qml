@@ -140,6 +140,9 @@ FocusScope {
             if (event.key === Qt.Key_Y && app && !appShelf.picking) {
                 Pins.toggle({ kind: "app", name: app.name, command: app.command, icon: app.icon })
                 event.accepted = true
+            } else if (event.key === Qt.Key_X && app && !appShelf.picking) {
+                uninstall.start(app)
+                event.accepted = true
             }
         }
 
@@ -170,6 +173,21 @@ FocusScope {
             button: "Y"
             label: app && Pins.isPinned(app.command) ? "Unpin" : "Pin"
             visible: !appShelf.picking && app !== undefined
+        }
+        ButtonHint {
+            button: "X"
+            label: "Uninstall"
+            visible: !appShelf.picking && appShelf.apps[grid.currentIndex] !== undefined
+        }
+    }
+
+    // X: uninstall it, then it's gone from here too
+    Uninstall {
+        id: uninstall
+        anchors.fill: parent
+        onUninstalled: (gone) => {
+            appShelf.apps = appShelf.apps.filter(app => app.command !== gone.command)
+            grid.currentIndex = Math.max(0, Math.min(grid.currentIndex, appShelf.apps.length - 1))
         }
     }
 

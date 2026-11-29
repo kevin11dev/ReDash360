@@ -59,6 +59,7 @@ bool readDesktopFile(const QString &path, App &app)
     app.command = command;
     app.icon = keys.value("Icon");
     app.categories = keys.value("Categories").split(';', Qt::SkipEmptyParts);
+    app.file = path;
     return !app.name.isEmpty();
 }
 
@@ -69,6 +70,7 @@ QVariantMap toMap(const App &app)
              { "name", app.name },
              { "command", app.command },
              { "icon", app.icon },
+             { "file", app.file },
              };
 }
 

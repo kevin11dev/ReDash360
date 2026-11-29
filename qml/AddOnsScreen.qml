@@ -315,6 +315,13 @@ FocusScope {
 
                 Keys.onReturnPressed: addOnsScreen.activate(addOnsScreen.current)
                 Keys.onEnterPressed: addOnsScreen.activate(addOnsScreen.current)
+                Keys.onPressed: (event) => {
+                    const app = addOnsScreen.installed[addOnsScreen.current.name]
+                    if (event.key === Qt.Key_X && app) {
+                        uninstall.start(app)            // X: uninstall it
+                        event.accepted = true
+                    }
+                }
             }
         }
 
@@ -400,6 +407,14 @@ FocusScope {
         spacing: 30
         ButtonHint { button: "A"; label: addOnsScreen.installed[addOnsScreen.current.name] ? "Open" : "Get" }
         ButtonHint { button: "B"; label: "Back" }
+        ButtonHint { button: "X"; label: "Uninstall"; visible: !!addOnsScreen.installed[addOnsScreen.current.name] }
+    }
+
+    // X on one you have
+    Uninstall {
+        id: uninstall
+        anchors.fill: parent
+    }
     }
 
     // ---- Pieces ----------------------------------------------------------------

@@ -12,6 +12,7 @@ struct App
     QString command;    // what Launcher.run() should run
     QString icon;       // icon theme name ("firefox") or a full path to an image
     QStringList categories;
+    QString file;       // its .desktop file, to tell how it was installed (see Uninstaller)
 };
 
 // Every installed desktop app (the ones in your app menu), like GameLibrary
