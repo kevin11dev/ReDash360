@@ -321,7 +321,7 @@ Rectangle {
                     }
                     Image {
                         anchors.fill: parent
-                        source: profile.icon
+                        source: /\/sddm\/faces\
                         visible: status === Image.Ready && !gamerpic.visible
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: 112
