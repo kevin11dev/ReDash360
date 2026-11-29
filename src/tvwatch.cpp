@@ -10,10 +10,11 @@
 #include <QProcess>
 #include <QRegularExpression>
 
+#include <thread>
+
 namespace {
 
-constexpr int OnChargerMs = 3000;           // how often to look
-constexpr int OnBatteryMs = 30000;
+constexpr int LookMs = 3000;                // how often to look: before a card naps (after 5 seconds)
 constexpr int SoundTries = 15;              // a TV's sound shows up a few seconds after its picture
 
 QString readText(const QString &path)
@@ -112,7 +113,7 @@ TvWatch::TvWatch(QObject *parent, const QString &drm, const QString &power, cons
     , m_screens(screens(drm))
 {
     connect(&m_timer, &QTimer::timeout, this, &TvWatch::look);
-    m_timer.start(OnChargerMs);
+    m_timer.start(LookMs);
     QTimer::singleShot(0, this, &TvWatch::look);
 }
 
@@ -127,7 +128,7 @@ QStringList TvWatch::screens(const QString &drm)
     return list;
 }
 
-QStringList TvWatch::sleepingCards(const QString &drm)
+QStringList TvWatch::emptyCards(const QString &drm)
 {
     QStringList cards, inUse;
     const QStringList ports = connectors(drm);
@@ -139,6 +140,17 @@ QStringList TvWatch::sleepingCards(const QString &drm)
         const QString card = port.section('-', 0, 0);
         if (cards.contains(card) || inUse.contains(card))
             continue;                                       // showing a screen, so it's awake anyway
+        const QString sleep = readText(drm + "/" + card + "/device/power/runtime_status");
+        if (sleep == "active" || sleep == "suspended")
+            cards << card;
+    }
+    return cards;
+}
+
+QStringList TvWatch::sleepingCards(const QString &drm)
+{
+    QStringList cards;
+    for (const QString &card : emptyCards(drm)) {
         if (readText(drm + "/" + card + "/device/power/runtime_status") == "suspended")
             cards << card;
     }
@@ -147,15 +159,16 @@ QStringList TvWatch::sleepingCards(const QString &drm)
 
 void TvWatch::look()
 {
-    // Often on the charger, now and then on battery
+    // On the charger, the cards a TV could be plugged into are kept awake;
+    // on battery they sleep
     const Battery::Reading battery = Battery::read(m_power);
-    m_timer.setInterval(battery.present && !battery.pluggedIn ? OnBatteryMs : OnChargerMs);
-
-    const QStringList asleep = sleepingCards(m_drm);
-    for (const QString &card : asleep)
-        wake(card);
-    if (!asleep.isEmpty())
-        QTimer::singleShot(1500, this, &TvWatch::look);    // awake, it's found the TV by then
+    if (!battery.present || battery.pluggedIn) {
+        const QStringList asleep = sleepingCards(m_drm);
+        for (const QString &card : emptyCards(m_drm))
+            wake(card);
+        if (!asleep.isEmpty())
+            QTimer::singleShot(1500, this, &TvWatch::look);    // awake, it's found the TV by then
+    }
 
     const QStringList now = screens(m_drm);
     if (now == m_screens)
@@ -182,16 +195,28 @@ void TvWatch::look()
     }
 }
 
-// Reading a card's PCI details wakes it for a few seconds, like lspci does
+// Reading a card's PCI details wakes it for a few seconds, like lspci does,
+// or keeps it awake a few seconds more. Waking takes up to a second or so, so
+// it's done on a thread of its own: the dashboard, and the controller, carry
+// on meanwhile.
 void TvWatch::wake(const QString &card)
 {
     if (!m_woken.contains(card)) {
-        qInfo("TV: %s is asleep, so waking it now and then to see if a screen is plugged in", qPrintable(card));
+        qInfo("TV: keeping %s awake while on the charger, so it notices a TV", qPrintable(card));
         m_woken << card;
     }
-    QFile details(m_drm + "/" + card + "/device/config");
-    if (details.open(QIODevice::ReadOnly))
-        details.read(64);
+    std::shared_ptr<std::atomic_bool> &busy = m_waking[card];
+    if (!busy)
+        busy = std::make_shared<std::atomic_bool>(false);
+    if (busy->exchange(true))
+        return;                                 // still waking from last time
+    const QString path = m_drm + "/" + card + "/device/config";
+    std::thread([path, busy] {
+        QFile details(path);
+        if (details.open(QIODevice::ReadOnly))
+            details.read(64);
+        *busy = false;
+    }).detach();
 }
 
 void TvWatch::soundToScreen(int triesLeft)
