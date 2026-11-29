@@ -415,7 +415,6 @@ FocusScope {
         id: uninstall
         anchors.fill: parent
     }
-    }
 
     // ---- Pieces ----------------------------------------------------------------
 
