@@ -187,5 +187,18 @@ var shapes = {
     usb: {
         fill: "M17,3 H31 V14 H17 Z M20.5,6.5 H23 V9 H20.5 Z M25,6.5 H27.5 V9 H25 Z" +
               "M13,16 H35 V41 Q35,45 31,45 H17 Q13,45 13,41 Z"
+    },
+    // Trophy: the cup, its stem and base, then the two handles
+    trophy: {
+        fill: "M13,6 H35 V17 C35,25.5 30.5,30 24,30 C17.5,30 13,25.5 13,17 Z" +
+              "M21.5,29 H26.5 V36 H21.5 Z M14,37 H34 V43 H14 Z",
+        line: "M13,10 H7.5 C7.5,18.5 10,22.5 15,24 M35,10 H40.5 C40.5,18.5 38,22.5 33,24",
+        width: 3.5
+    },
+    // The score's mark: a circle with a star cut out of it, like the 360's G
+    score: {
+        fill: "M24,0 A24,24 0 1,1 24,48 A24,24 0 1,1 24,0 Z " +
+              "M24.0,12.3 L27.3,20.8 L36.4,21.3 L29.3,27.0 L31.6,35.9 " +
+              "L24.0,30.9 L16.4,35.9 L18.7,27.0 L11.6,21.3 L20.7,20.8 Z"
     }
 }

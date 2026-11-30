@@ -100,6 +100,27 @@ void setUpOverlay(QWindow *overlay)
     qInfo("Guide overlay: using an always-on-top window");
 }
 
+// Notifications pop up at the bottom of the screen over everything, games
+// included, and never take the keyboard or the controller. On Wayland that's
+// another overlay layer surface, pinned to the bottom edge (so it's centred
+// along it); elsewhere NotificationWindow.qml's own flags and place do it.
+void setUpNotifications(QWindow *notifications)
+{
+#ifdef HAVE_LAYER_SHELL
+    if (QGuiApplication::platformName() == "wayland") {
+        using LayerShellQt::Window;
+        Window *layer = Window::get(notifications);
+        layer->setLayer(Window::LayerOverlay);
+        layer->setAnchors(Window::AnchorBottom);
+        layer->setExclusiveZone(-1);                        // the same place whatever panels there are
+        layer->setKeyboardInteractivity(Window::KeyboardInteractivityNone);
+        layer->setScope("redash360-notifications");
+        return;
+    }
+#endif
+    Q_UNUSED(notifications)
+}
+
 // Only one dashboard at a time. Starting it again (from the app menu, or by
 // autostart in the ReDash360 session, where it's already running) brings the
 // running one to the front instead, unless it's started with --replace (say
@@ -237,6 +258,14 @@ int main(int argc, char *argv[])
         setUpOverlay(overlay);
     else
         qWarning("Guide overlay: window not found");
+
+    // Notifications get a window of their own (NotificationWindow.qml)
+    engine.loadFromModule("ReDash360", "NotificationWindow");
+    const auto windows = engine.rootObjects();
+    if (QWindow *notifications = windows.size() > roots.size() ? qobject_cast<QWindow *>(windows.last()) : nullptr)
+        setUpNotifications(notifications);
+    else
+        qWarning("Notifications: window not found");
 
     // Controller buttons become key presses for the dashboard, or the Guide over a game
     gamepad.setWindow(mainWindow);

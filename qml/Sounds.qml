@@ -8,6 +8,8 @@ import QtQuick
 //   back.wav         B
 //   guide-open.wav   the Guide opening
 //   guide-close.wav  the Guide closing
+//   notification.wav a notification popping up
+//   achievement.wav  an achievement unlocking (notification.wav without it)
 // A missing file is just silence, so you can add them one at a time.
 QtObject {
     id: sounds
@@ -25,6 +27,11 @@ QtObject {
         played++
         if (bank && Preferences.soundEffects)
             bank.play(name)
+    }
+
+    // Whether there's a file for this sound
+    function has(name) {
+        return bank !== null && bank.players[name] !== undefined
     }
 
     // The players live in SoundBank.qml, so a PC without Qt Multimedia only

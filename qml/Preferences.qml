@@ -23,6 +23,9 @@ QtObject {
     readonly property bool soundEffects: saved.soundEffects
     readonly property int soundVolume: saved.soundVolume
 
+    // A pop-up when you unlock an achievement (Notification.qml)
+    readonly property bool achievementNotifications: saved.achievementNotifications
+
     // "" = how your region writes the time, "12" = 3:45 PM, "24" = 15:45
     readonly property string clock: saved.clock
 
@@ -57,6 +60,10 @@ QtObject {
 
     function setSoundVolume(percent) {
         saved.soundVolume = Math.max(0, Math.min(100, percent))
+    }
+
+    function setAchievementNotifications(on) {
+        saved.achievementNotifications = on
     }
 
     function setClock(format) {
@@ -94,6 +101,7 @@ QtObject {
         category: "preferences"
         property bool soundEffects: true
         property int soundVolume: 100
+        property bool achievementNotifications: true
         property string clock
         property string searchEngine: "google"
         property string newsSite: "gamingonlinux"

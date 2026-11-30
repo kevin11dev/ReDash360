@@ -15,7 +15,7 @@ FocusScope {
     property string choosing: ""                // "clock", "engine" or "news"
     property var choices: []                    // [{label, detail, value, current}]
 
-    readonly property var rows: ["background", "sounds", "soundVolume", "clock", "engine", "news", "startup"]
+    readonly property var rows: ["background", "sounds", "soundVolume", "notifications", "clock", "engine", "news", "startup"]
                                 .concat(Qt.platform.os === "linux" ? ["mouse"] : [])
                                 .concat(["gameFolders", "romFolders"])
 
@@ -65,7 +65,8 @@ FocusScope {
 
     function label(id) {
         return { background: "Background", sounds: "Sound Effects", soundVolume: "Sound Effects Volume",
-                 clock: "Clock", engine: "Search Engine", news: "News Site", startup: "Start Automatically",
+                 notifications: "Achievement Notifications", clock: "Clock", engine: "Search Engine",
+                 news: "News Site", startup: "Start Automatically",
                  mouse: "Controller as Mouse", gameFolders: "Game Folders", romFolders: "ROM Folders" }[id] || ""
     }
 
@@ -88,6 +89,7 @@ FocusScope {
         case "background": return Preferences.background ? pictureName(Preferences.background) : "Default"
         case "sounds": return Preferences.soundEffects ? "On" : "Off"
         case "soundVolume": return Preferences.soundVolume + "%"
+        case "notifications": return Preferences.achievementNotifications ? "On" : "Off"
         case "clock": return clockWords(Preferences.clock)
         case "engine": return Preferences.searchEngine.name
         case "news": return Preferences.newsSite.name
@@ -111,6 +113,10 @@ FocusScope {
             sounds: "The clicks and swooshes as you move around the dashboard.",
             soundVolume: "How loud the dashboard's sounds are, next to everything else. "
                          + "Press left or right to change it.",
+            notifications: "A pop-up at the bottom of the screen when you unlock a Steam achievement, "
+                           + "like the 360's, over your game too. To only get this one, turn off Steam's "
+                           + "own achievement pop-ups in Steam's settings. For its sound, put "
+                           + "achievement.wav in your sounds folder.",
             clock: "How the time shows in the Guide and on your profile.",
             engine: "Where the search tab sends what you type. The results open in your web browser.",
             news: "Where the News tile on Home gets gaming news, next to the news about your Steam games.",
@@ -143,6 +149,11 @@ FocusScope {
             Preferences.setSoundEffects(!Preferences.soundEffects)
             if (Preferences.soundEffects)
                 Sounds.play("select")           // so you hear they're back
+        } else if (id === "notifications") {
+            Preferences.setAchievementNotifications(!Preferences.achievementNotifications)
+            if (Preferences.achievementNotifications)   // what they look like
+                Notifications.show({ title: "Achievement unlocked", text: "Turned on notifications",
+                                     sound: "achievement" })
         } else if (id === "clock" || id === "engine" || id === "news") {
             now = new Date()
             choosing = id
@@ -261,7 +272,8 @@ FocusScope {
             ListView {
                 id: menu
                 width: parent.width
-                height: count * 70
+                height: Math.min(count, Math.floor(parent.height / 70)) * 70   // whole rows; more scroll
+                clip: true
                 visible: preferencesScreen.view === "menu"
                 interactive: false
                 keyNavigationEnabled: true
@@ -365,7 +377,7 @@ FocusScope {
             TileIcon {
                 x: 40; y: 40
                 width: 96; height: 96
-                name: ({ background: "picture", sounds: "volume", soundVolume: "volume",
+                name: ({ background: "picture", sounds: "volume", soundVolume: "volume", notifications: "trophy",
                         clock: "clock", engine: "globe", news: "list", startup: "power",
                         mouse: "controller", gameFolders: "folder", romFolders: "folder" })[parent.row] || ""
                 color: "#2E3336"

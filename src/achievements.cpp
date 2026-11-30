@@ -14,6 +14,11 @@ namespace {
 
 constexpr int RecentCount = 9;
 
+// What counts as just unlocked: in the last 15 minutes. So a game whose files
+// Steam only fetches now (one you've just installed) doesn't pop up
+// everything you've ever unlocked in it.
+constexpr qint64 FreshSeconds = 15 * 60;
+
 // Steam saves these files in its binary "KeyValues" format: a tree of named
 // values. Each entry is one type byte, a name ending in a 0 byte, then the value:
 //   0 = a group of more entries, 1 = text, 2 = 32-bit number,
@@ -143,7 +148,71 @@ struct Game
 Achievements::Achievements(QObject *parent)
     : QObject(parent)
 {
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(500);
+    connect(&m_settle, &QTimer::timeout, this, &Achievements::lookForUnlocks);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
     refresh();
+}
+
+// Steam's stats folders (a file it replaces shows up there) and each game's
+// stats file (one it writes over doesn't). A file that was replaced isn't
+// watched any more, so it's added again each time.
+void Achievements::watch(const QStringList &paths)
+{
+    const QStringList watched = m_watcher.files() + m_watcher.directories();
+    QStringList missing;
+    for (const QString &path : paths) {
+        if (!watched.contains(path))
+            missing << path;
+    }
+    if (!missing.isEmpty())
+        m_watcher.addPaths(missing);
+}
+
+// Steam changed something in its stats folders. Often it's just stats (some
+// games save them every few seconds as you play): then only the files that
+// changed are read, and only for something new is everything read again.
+void Achievements::lookForUnlocks()
+{
+    static const QRegularExpression statsName("^UserGameStats_\\d+_(\\d+)\\.bin$");
+    bool fresh = false;
+    for (const QString &folder : m_watcher.directories()) {
+        const QStringList files = QDir(folder).entryList({ "UserGameStats_*.bin" }, QDir::Files);
+        for (const QString &fileName : files) {
+            const QRegularExpressionMatch match = statsName.match(fileName);
+            if (!match.hasMatch())
+                continue;
+            const QString path = folder + "/" + fileName;
+            const QDateTime modified = QFileInfo(path).lastModified();
+            const auto before = m_modified.constFind(path);
+            if (before == m_modified.cend()) {
+                refresh();                      // a game Steam has only just made stats for
+                return;
+            }
+            if (*before == modified)
+                continue;
+            m_modified.insert(path, modified);
+            const QString appId = match.captured(1);
+            if (m_statsFiles.value(appId) != path)
+                continue;                       // not one of your installed games
+            const QVariantMap cache = readFile(path).value("cache").toMap();
+            for (auto stat = cache.cbegin(); stat != cache.cend() && !fresh; ++stat) {
+                const QVariantMap times = stat.value().toMap().value("AchievementTimes").toMap();
+                for (auto bit = times.cbegin(); bit != times.cend(); ++bit) {
+                    if (!m_known.contains(appId + '/' + stat.key() + '/' + bit.key())) {
+                        fresh = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (fresh)
+        refresh();
+    else
+        watch(m_statsFiles.values());           // one Steam replaced isn't watched any more
 }
 
 void Achievements::refresh()
@@ -162,12 +231,15 @@ void Achievements::refresh()
     QList<Unlock> unlocks;
     QHash<QString, Game> games;
     m_statsFiles.clear();
+    m_modified.clear();
     QSet<QString> seenFolders;
+    QStringList watchPaths;
     for (const QString &root : roots) {
         const QString folder = QFileInfo(root + "/appcache/stats").canonicalFilePath();
         if (folder.isEmpty() || seenFolders.contains(folder))
             continue;                           // missing, or the same folder via a symlink
         seenFolders.insert(folder);
+        watchPaths << folder;
 
         // Only games you have installed, so the count doesn't jump around when
         // Steam caches files for games you've just looked at
@@ -179,6 +251,7 @@ void Achievements::refresh()
             if (!match.hasMatch())
                 continue;
             const QString appId = match.captured(1);
+            m_modified.insert(folder + "/" + fileName, QFileInfo(folder + "/" + fileName).lastModified());
             if (!installed.contains(appId))
                 continue;
 
@@ -186,6 +259,7 @@ void Achievements::refresh()
             game.name = installed.value(appId);
             game.folder = folder;
             m_statsFiles.insert(appId, folder + "/" + fileName);
+            watchPaths << folder + "/" + fileName;
 
             const QVariantMap cache = readFile(folder + "/" + fileName).value("cache").toMap();
             for (auto stat = cache.cbegin(); stat != cache.cend(); ++stat) {
@@ -200,9 +274,24 @@ void Achievements::refresh()
         }
     }
 
+    watch(watchPaths);
+
     std::sort(unlocks.begin(), unlocks.end(), [](const Unlock &a, const Unlock &b) {
         return a.time > b.time;                 // newest first
     });
+
+    // What's new since the last read, and only just unlocked
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QHash<QString, qint64> known;
+    QList<Unlock> fresh;
+    for (const Unlock &unlock : std::as_const(unlocks)) {
+        const QString key = unlock.appId + '/' + unlock.stat + '/' + unlock.bit;
+        known.insert(key, unlock.time);
+        if (m_readBefore && !m_known.contains(key) && unlock.time >= now - FreshSeconds)
+            fresh.prepend(unlock);              // oldest first
+    }
+    m_known = known;
+    m_readBefore = true;
 
     // Each game's list of achievements, for the names, icons and totals
     QHash<QString, QVariantMap> schemas;
@@ -265,6 +354,24 @@ void Achievements::refresh()
     for (const QVariantMap &game : std::as_const(list))
         m_games << game;
     emit changed();
+
+    for (const Unlock &unlock : std::as_const(fresh)) {
+        const QVariantMap schema = schemas.value(unlock.appId);
+        const QVariantMap display = schema.value("stats").toMap()
+                                        .value(unlock.stat).toMap().value("bits").toMap()
+                                        .value(unlock.bit).toMap().value("display").toMap();
+        QString game = games.value(unlock.appId).name;
+        if (game.isEmpty())
+            game = schema.value("gamename").toString();
+        qInfo("Achievements: unlocked %s in %s", qPrintable(english(display.value("name"))), qPrintable(game));
+        emit unlocked(QVariantMap{
+            { "name", english(display.value("name")) },
+            { "description", english(display.value("desc")) },
+            { "icon", iconUrl(unlock.appId, display.value("icon").toString()) },
+            { "appId", unlock.appId },
+            { "game", game },
+            });
+    }
 }
 
 QVariantList Achievements::forGame(const QString &appId) const

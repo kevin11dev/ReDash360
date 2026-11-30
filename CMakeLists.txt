@@ -76,6 +76,9 @@ set(qml_files
     qml/icons.js
     qml/LaptopBattery.qml
     qml/Uninstall.qml
+    qml/Notification.qml
+    qml/NotificationWindow.qml
+    qml/Notifications.qml
 )
 
 # Inside the module each file keeps its plain name (Main.qml, not
@@ -91,6 +94,7 @@ set_source_files_properties(qml/Pins.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/UserProfile.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/Sounds.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(qml/Preferences.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Notifications.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # The module: that QML, and the C++ in src/
 qt_add_qml_module(appReDash360
