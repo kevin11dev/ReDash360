@@ -29,7 +29,7 @@ Item {
     property int hold: 4900
 
     property var note: ({})
-    readonly property bool busy: life.running
+    readonly property bool busy: phase !== ""
     readonly property int points: note.points || 0
     readonly property int player: note.player || 1
 
@@ -37,7 +37,10 @@ Item {
 
     function show(filled) {
         note = filled || {}
-        life.restart()
+        phase = "opening"
+        startedAt = Date.now()
+        pose(0, -1)
+        frames.start()
     }
 
     // The bar, behind the orb: as wide as the orb to start with, then slides out
@@ -241,88 +244,91 @@ Item {
         }
     }
 
+    // ---- How it moves ------------------------------------------------------
     // Timed from a 360 recording: about half a second to pop up, five seconds
-    // up, and about three quarters of a second to fold away
-    SequentialAnimation {
-        id: life
+    // up, and about three quarters of a second to fold away. Timed by the
+    // clock, not by counting frames, so it takes as long as it should however
+    // often the screen is redrawn. While it's just up, nothing is redrawn.
 
-        ScriptAction {
-            script: {
-                orb.opacity = 0; orb.scale = 0.9
-                middle.opacity = 0; middle.scale = 1.85
-                ring.opacity = 0; shade.opacity = 0
-                bar.opacity = 0; bar.width = toast.height
-                words.opacity = 0
+    readonly property int openLength: 480
+    readonly property int closeLength: 700
+    property string phase: ""                   // "opening", "up", "closing", or "" when gone
+    property real startedAt: 0                  // when this phase started (Date.now())
+
+    FrameAnimation {
+        id: frames
+        onTriggered: toast.tick()
+    }
+
+    Timer {
+        id: up
+        interval: toast.hold
+        onTriggered: {
+            toast.phase = "closing"
+            toast.startedAt = Date.now()
+            frames.start()
+        }
+    }
+
+    function tick() {
+        const t = Date.now() - startedAt
+        if (phase === "opening") {
+            pose(t, -1)
+            if (t >= openLength) {
+                frames.stop()
+                phase = "up"
+                up.restart()
+            }
+        } else if (phase === "closing") {
+            pose(openLength, t)
+            if (t >= closeLength) {
+                frames.stop()
+                phase = ""
+                finished()
             }
         }
+    }
 
+    // From "from" at t0 to "to" at t1 (milliseconds), eased
+    function ramp(t, t0, t1, from, to, ease) {
+        const p = Math.max(0, Math.min(1, (t - t0) / (t1 - t0)))
+        const e = ease === "out" ? p * (2 - p)
+                : ease === "in" ? p * p
+                : ease === "inOut" ? (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2)
+                : p
+        return from + (to - from) * e
+    }
+
+    // Everything where it is "o" milliseconds into popping up and "c" into
+    // folding away (-1: not folding yet)
+    function pose(o, c) {
         // Pop up: the dark orb, then its middle fading in big, covering the
         // whole orb, while the bar slides out of it; then the middle settles
         // to its size and the ring and the words come
-        ParallelAnimation {
-            NumberAnimation { target: orb; property: "opacity"; to: 1; duration: 100 }
-            NumberAnimation { target: orb; property: "scale"; to: 1; duration: 100; easing.type: Easing.OutQuad }
-            SequentialAnimation {
-                PauseAnimation { duration: 50 }
-                ParallelAnimation {
-                    NumberAnimation { target: middle; property: "opacity"; to: 1; duration: 100 }
-                    NumberAnimation { target: middle; property: "scale"; to: 1.6; duration: 120; easing.type: Easing.OutQuad }
-                }
-                PauseAnimation { duration: 230 }
-                NumberAnimation { target: middle; property: "scale"; to: 1; duration: 80; easing.type: Easing.InOutQuad }
-            }
-            SequentialAnimation {
-                PauseAnimation { duration: 150 }
-                ParallelAnimation {
-                    NumberAnimation { target: bar; property: "opacity"; to: 1; duration: 60 }
-                    NumberAnimation { target: bar; property: "width"; to: toast.width; duration: 250 }
-                }
-                ParallelAnimation {
-                    NumberAnimation { target: ring; property: "opacity"; to: 1; duration: 80 }
-                    NumberAnimation { target: words; property: "opacity"; to: 1; duration: 80 }
-                }
-            }
-        }
-
-        PauseAnimation { duration: toast.hold }
+        orb.opacity = ramp(o, 0, 100, 0, 1)
+        orb.scale = ramp(o, 0, 100, 0.9, 1, "out")
+        middle.opacity = ramp(o, 50, 150, 0, 1)
+        middle.scale = o < 400 ? ramp(o, 50, 170, 1.85, 1.6, "out") : ramp(o, 400, 480, 1.6, 1, "inOut")
+        bar.opacity = ramp(o, 150, 210, 0, 1)
+        bar.width = ramp(o, 150, 400, toast.height, toast.width)
+        ring.opacity = ramp(o, 400, 480, 0, 1)
+        words.opacity = ramp(o, 400, 480, 0, 1)
+        shade.opacity = 0
+        if (c < 0)
+            return
 
         // Fold up: the orb blinks dark, the ring and the words fade, the orb
         // shrinks to nothing, then the bar slides back in as it fades
-        ParallelAnimation {
-            SequentialAnimation {
-                NumberAnimation { target: shade; property: "opacity"; to: 0.9; duration: 70 }
-                PauseAnimation { duration: 30 }
-                NumberAnimation { target: shade; property: "opacity"; to: 0; duration: 120 }
-            }
-            SequentialAnimation {
-                NumberAnimation { target: ring; property: "opacity"; to: 0.45; duration: 70 }
-                PauseAnimation { duration: 30 }
-                NumberAnimation { target: ring; property: "opacity"; to: 1; duration: 120 }
-                PauseAnimation { duration: 80 }
-                NumberAnimation { target: ring; property: "opacity"; to: 0; duration: 80 }
-            }
-            SequentialAnimation {
-                PauseAnimation { duration: 250 }
-                NumberAnimation { target: words; property: "opacity"; to: 0; duration: 150 }
-            }
-            SequentialAnimation {
-                PauseAnimation { duration: 380 }
-                ParallelAnimation {
-                    NumberAnimation { target: middle; property: "scale"; to: 0; duration: 140; easing.type: Easing.InQuad }
-                    NumberAnimation { target: orb; property: "scale"; to: 0; duration: 150; easing.type: Easing.InQuad }
-                    NumberAnimation { target: orb; property: "opacity"; to: 0; duration: 150 }
-                }
-            }
-            SequentialAnimation {
-                PauseAnimation { duration: 480 }
-                ParallelAnimation {
-                    NumberAnimation { target: bar; property: "width"; to: toast.height; duration: 220; easing.type: Easing.InQuad }
-                    NumberAnimation { target: bar; property: "opacity"; to: 0; duration: 220; easing.type: Easing.OutQuad }
-                }
-            }
-        }
-
-        ScriptAction { script: toast.finished() }
+        shade.opacity = c < 100 ? ramp(c, 0, 70, 0, 0.9) : ramp(c, 100, 220, 0.9, 0)
+        ring.opacity = c < 100 ? ramp(c, 0, 70, 1, 0.45)
+                     : c < 300 ? ramp(c, 100, 220, 0.45, 1)
+                     : ramp(c, 300, 380, 1, 0)
+        words.opacity = ramp(c, 250, 400, 1, 0)
+        middle.scale = ramp(c, 380, 520, 1, 0, "in")
+        orb.scale = ramp(c, 380, 530, 1, 0, "in")
+        orb.opacity = ramp(c, 380, 530, 1, 0)
+        bar.width = ramp(c, 480, 700, toast.width, toast.height, "in")
+        bar.opacity = ramp(c, 480, 700, 1, 0, "out")
     }
 
     // A quarter of the ring of light

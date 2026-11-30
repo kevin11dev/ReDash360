@@ -28,6 +28,7 @@ Window {
     property var waiting: []                    // notifications waiting their turn
     property var pending: null                  // the one whose picture is downloading
     property bool busy: false
+    property real shownAt: 0                    // for the log: how long it was up
 
     Connections {
         target: Notifications
@@ -72,6 +73,8 @@ Window {
         const note = pending
         pending = null
         pictureWait.stop()
+        console.info("Notification:", note.title || "", "-", note.text || "")
+        shownAt = Date.now()
         toast.show(note)
         const sound = note.sound || "notification"
         Sounds.play(Sounds.has(sound) ? sound : "notification")
@@ -103,6 +106,9 @@ Window {
         scale: strip.zoom
         x: (760 - width) / 2 * strip.zoom
         y: (220 - 95 - height) * strip.zoom
-        onFinished: gap.restart()
+        onFinished: {
+            console.info("Notification: gone after", Date.now() - strip.shownAt, "ms")
+            gap.restart()
+        }
     }
 }
