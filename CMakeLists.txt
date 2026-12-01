@@ -124,6 +124,7 @@ qt_add_qml_module(appReDash360
         src/battery.h src/battery.cpp
         src/tvwatch.h src/tvwatch.cpp
         src/uninstaller.h src/uninstaller.cpp
+        src/ownaddons.h src/ownaddons.cpp
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

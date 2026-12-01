@@ -4,6 +4,8 @@ import QtQuick
 // Add-ons (on the games tab): emulators, launchers and other apps for gaming.
 // A opens the ones you have. The rest you get from your app store (Discover
 // or GNOME Software), Flathub in your browser, or on Windows their websites.
+// Your own add-ons (OwnAddOns, from ~/.local/share/ReDash360/addons.json)
+// are in the list too, and installed by their own install command.
 FocusScope {
     id: addOnsScreen
     visible: false
@@ -15,7 +17,7 @@ FocusScope {
     // Each one: what it's for, how to spot it among your apps (find is tried
     // on each app's command and icon), its icon names, its Flathub ID and its
     // download page. only: "linux" or "windows" for the ones made for just one.
-    readonly property var addOns: [
+    readonly property var standard: [
         { group: "Emulators", name: "RetroArch", about: "Lots of consoles in one",
           text: "Plays games from lots of consoles, each through its own core. Once it's installed, get cores in RetroArch: Main Menu > Online Updater > Core Downloader.",
           find: /retroarch/i, icon: "org.libretro.RetroArch,retroarch",
@@ -122,6 +124,25 @@ FocusScope {
           flatpak: "io.github.antimicrox.antimicrox", site: "https://github.com/AntiMicroX/antimicrox/releases" }
     ]
 
+    // ...and your own, each after the last one of its group, or at the end
+    // in a group of their own. Their "find" is text, made a pattern here.
+    readonly property var addOns: {
+        const all = standard.slice()
+        for (const mine of OwnAddOns.list) {
+            let find
+            try {
+                find = new RegExp(mine.find || mine.name, "i")
+            } catch (error) {
+                find = new RegExp(mine.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")
+            }
+            const addOn = Object.assign({ group: "Yours", about: "", text: "" }, mine, { own: true, find: find })
+            let at = -1
+            all.forEach((other, i) => { if (other.group === addOn.group) at = i })
+            all.splice(at < 0 ? all.length : at + 1, 0, addOn)
+        }
+        return all
+    }
+
     // The ones made for this system
     readonly property var shown: addOns.filter(addOn => !addOn.only || addOn.only === (windows ? "windows" : "linux"))
 
@@ -208,6 +229,7 @@ FocusScope {
 
     function open() {
         returnFocusTo = Window.activeFocusItem
+        OwnAddOns.reload()                      // addons.json, as it is now
         AppLibrary.refresh()                    // see what's been installed since
         fetchArt()
         list.currentIndex = 0
@@ -225,6 +247,8 @@ FocusScope {
 
     // "Discover", "Flathub" or "its website"
     function from(addOn) {
+        if (addOn.own && addOn.install)
+            return addOn.from || "its download"
         if (windows || !addOn.flatpak)
             return "its website"
         return store || "Flathub"
@@ -232,7 +256,10 @@ FocusScope {
 
     function get(addOn) {
         const name = addOn.search || addOn.name
-        if (windows || !addOn.flatpak)
+        if (addOn.own && addOn.install) {
+            OwnAddOns.install(addOn.name)       // one of yours: its own install command
+            getCard.open()
+        } else if (windows || !addOn.flatpak)
             Qt.openUrlExternally(addOn.site)
         else if (store === "Discover")
             Launcher.run("plasma-discover --search \"" + name + "\"")
@@ -414,6 +441,36 @@ FocusScope {
     Uninstall {
         id: uninstall
         anchors.fill: parent
+    }
+
+    // Getting one of your own add-ons, and how it went
+    MessageCard {
+        id: getCard
+        anchors.fill: parent
+        readonly property string now: OwnAddOns.state
+        readonly property var addOn: addOnsScreen.addOns.find(addOn => addOn.name === OwnAddOns.name) || null
+        readonly property bool have: !!addOnsScreen.installed[OwnAddOns.name]
+        icon: now === "done" ? "✓" : now === "failed" ? "!" : "…"
+        title: now === "done" ? "Got " + OwnAddOns.name
+             : now === "failed" ? "Couldn't Get " + OwnAddOns.name
+             : "Getting " + OwnAddOns.name
+        message: now === "done" ? OwnAddOns.name + " is installed."
+                 : now === "failed" ? OwnAddOns.error
+                 : "Downloading and installing " + OwnAddOns.name + ". This can take a minute."
+        defaultIndex: 0
+        options: now === "working" ? [{ label: "Hide", run: () => {} }]
+                 : now === "done" && have ? [{ label: "Open", run: () => addOnsScreen.activate(addOn) },
+                                             { label: "OK", run: () => {} }]
+                 : [{ label: "OK", run: () => {} }]
+    }
+
+    Connections {
+        target: OwnAddOns
+        function onFinished(installed) {
+            AppLibrary.refresh()                // so it says Installed
+            if (addOnsScreen.visible && !getCard.visible)
+                getCard.open()                  // hidden while it worked: how it went
+        }
     }
 
     // ---- Pieces ----------------------------------------------------------------
