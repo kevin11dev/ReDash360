@@ -195,6 +195,11 @@ var shapes = {
         line: "M13,10 H7.5 C7.5,18.5 10,22.5 15,24 M35,10 H40.5 C40.5,18.5 38,22.5 33,24",
         width: 3.5
     },
+    // YouTube's play button: the rounded box, with the triangle cut out of it
+    youtube: {
+        fill: "M9.6,8.7 H38.4 Q46,8.7 46,16.3 V31.7 Q46,39.3 38.4,39.3 H9.6 Q2,39.3 2,31.7 V16.3 Q2,8.7 9.6,8.7 Z " +
+              "M19.6,17.9 L30.4,24 L19.6,30.1 Z"
+    },
     // The score's mark: a circle with a star cut out of it, like the 360's G
     score: {
         fill: "M24,0 A24,24 0 1,1 24,48 A24,24 0 1,1 24,0 Z " +

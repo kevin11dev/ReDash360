@@ -51,7 +51,8 @@ TilePage {
     Tile{                                       //YouTube
         id: youtubeTile
         label: "YouTube"
-        icon: "tv"
+        icon: "youtube"
+        color: "#CC181E"                        // YouTube's red
         iconSize: 120
         column: 1; row: 0
         columnSpan: 2; rowSpan: 2

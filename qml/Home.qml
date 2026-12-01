@@ -87,7 +87,8 @@ TilePage {
     Tile{                                       //YouTube
         id: youtubeTile
         label: "YouTube"
-        icon: "tv"
+        icon: "youtube"
+        color: "#CC181E"                        // YouTube's red
         column: 1; row: 2
         onActivated: Qt.openUrlExternally("https://www.youtube.com")
     }
