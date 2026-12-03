@@ -588,11 +588,12 @@ QList<Game> GameLibrary::scanFaugus()
 }
 
 // RecompLauncher's recomps: the ones installed in its library (library.json,
-// in its own folder or its Flatpak's). Each starts through RecompLauncher
-// (--play), the way its own Steam and desktop shortcuts do, so its play time,
-// Easy Setup and each game's settings still work; it shows no window of its
-// own then, and closes with the game. Pictures: the ones you picked in
-// RecompLauncher, else the ones from its list of recomps.
+// in its own folder or its Flatpak's). A Linux build starts straight from its
+// own program, in its own folder, without RecompLauncher or its Easy Setup in
+// between. A Windows build goes through RecompLauncher (--play, the way its own
+// shortcuts start games), since RecompLauncher runs those with Proton; it shows
+// no window of its own then, and closes with the game. Pictures: the ones you
+// picked in RecompLauncher, else the ones from its list of recomps.
 QList<Game> GameLibrary::scanRecompLauncher()
 {
     const QString home = QDir::homePath();
@@ -612,10 +613,6 @@ QList<Game> GameLibrary::scanRecompLauncher()
             continue;
         const QString launcher = install.flatpak.isEmpty() ? recompLauncherProgram()
                                                            : "flatpak run " + install.flatpak;
-        if (launcher.isEmpty()) {
-            qWarning("Games: RecompLauncher's games are there, but not RecompLauncher itself to start them");
-            continue;
-        }
         const QJsonArray catalog = readJson(install.dataDir + "/cache/pc-catalog.json").object()
                                        .value("apps").toArray();
         const QDir dataDir(install.dataDir);
@@ -627,17 +624,29 @@ QList<Game> GameLibrary::scanRecompLauncher()
             if (!plainId.match(id).hasMatch() || seenIds.contains(id))
                 continue;
             const QString path = info.value("path").toString();
-            if (!path.isEmpty() && !QDir(path).exists())
+            if (path.isEmpty() || !QDir(path).exists())
                 continue;                       // on a drive that isn't plugged in
-            seenIds << id;
+
+            // Its own program, when it's a Linux build that can start by itself
+            const QFileInfo program(QDir(path).filePath(info.value("exe").toString()));
+            const bool own = !info.value("proton").toBool() && !info.value("exe").toString().isEmpty()
+                             && program.isFile() && (program.isExecutable() || program.suffix() == "sh");
 
             Game game;
+            if (own)
+                game.command = "env -C " + quoted(path) + " "
+                               + (program.suffix() == "sh" ? "sh " : "") + quoted(program.absoluteFilePath());
+            else if (!launcher.isEmpty())
+                game.command = launcher + " --play " + id;
+            else
+                continue;                       // a Windows build, and no RecompLauncher to start it
+            seenIds << id;
+
             game.name = info.value("name").toString();
             if (game.name.isEmpty())
                 game.name = id;
             game.source = "RecompLauncher";
-            game.command = launcher + " --play " + id;
-            game.direct = true;                 // marked as a game: RecompLauncher passes it on to the game
+            game.direct = true;                 // marked as a game (RecompLauncher passes it on to the game)
 
             for (const QJsonValue &value : catalog) {
                 const QJsonObject entry = value.toObject();
