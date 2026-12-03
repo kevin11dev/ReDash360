@@ -10,7 +10,7 @@ class QNetworkAccessManager;
 struct Game
 {
     QString name;
-    QString source;     // "Steam", "Heroic", "Faugus"
+    QString source;     // "Steam", "Heroic", "Faugus", "RecompLauncher"
     QString command;    // what Launcher.play() should run
     QString cover;      // image URL (file:// or https://), or empty
     QString banner;
@@ -83,6 +83,7 @@ private:
     static QList<Game> scanSteam();
     static QList<Game> scanHeroic();
     static QList<Game> scanFaugus();
+    static QList<Game> scanRecompLauncher();
     static QList<Game> scanFolders(const QStringList &folders);
 
     // ROMs' box art: download libretro's lists of covers (see roms.h)

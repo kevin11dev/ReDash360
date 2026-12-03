@@ -38,12 +38,14 @@ bool startedAsGame(qint64 pid)
 }
 
 // Was this program started by a game launcher? Steam starts every game through
-// its "reaper" helper, and Heroic, Faugus (umu-run) and Lutris start theirs
-// too. Discord, Firefox and Steam's own window aren't, so they're left alone.
-// Works by walking up the parents in /proc (Linux only).
+// its "reaper" helper, and Heroic, Faugus (umu-run), Lutris and RecompLauncher
+// start theirs too. Discord, Firefox and Steam's own window aren't, so they're
+// left alone, and so are the launchers' own windows. Works by walking up the
+// parents in /proc (Linux only).
 bool isGame(qint64 pid)
 {
-    static const QStringList launchers = { "reaper", "heroic", "faugus-launcher", "umu-run", "lutris" };
+    static const QStringList launchers = { "reaper", "heroic", "faugus-launcher", "umu-run", "lutris",
+                                          "recomplauncher" };
 
     qint64 current = pid;
     for (int depth = 0; depth < 32 && current > 1; ++depth) {

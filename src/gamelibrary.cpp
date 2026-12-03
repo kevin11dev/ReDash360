@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QHash>
 #include <QSet>
 #include <QNetworkAccessManager>
@@ -113,6 +114,53 @@ QString expandPath(QString path)
     return path;
 }
 
+// The program a .desktop file starts: 'Exec="/path/x" --play y' or 'Exec=/path/x %u' -> /path/x
+QString desktopProgram(const QString &file)
+{
+    static const QRegularExpression exec("^Exec=(.*)$", QRegularExpression::MultilineOption);
+    const QString line = exec.match(readFile(file)).captured(1).trimmed();
+    if (line.startsWith('"'))
+        return line.mid(1, line.indexOf('"', 1) - 1);
+    return line.section(' ', 0, 0);
+}
+
+// How to start RecompLauncher: installed (its AUR package puts it in
+// /usr/bin), or the AppImage that your app menu, its autostart or one of its
+// game shortcuts on the desktop starts
+QString recompLauncherProgram()
+{
+    if (!QStandardPaths::findExecutable("recomplauncher").isEmpty())
+        return "recomplauncher";
+    const QString home = QDir::homePath();
+    const QStringList folders = { home + "/.local/share/applications", home + "/.config/autostart",
+                                 QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) };
+    static const QRegularExpression ours("recomp-?launcher", QRegularExpression::CaseInsensitiveOption);
+    for (const QString &folder : folders) {
+        for (const QFileInfo &file : QDir(folder).entryInfoList({ "*.desktop" }, QDir::Files)) {
+            const QFileInfo program(desktopProgram(file.absoluteFilePath()));
+            if (ours.match(program.fileName()).hasMatch() && program.isFile() && program.isExecutable())
+                return quoted(program.absoluteFilePath());
+        }
+    }
+    return {};
+}
+
+// A recomp's picture of a kind ("cover": tall, "hero": wide) from
+// RecompLauncher's list of recomps, picked the way it does: the project's own
+// first, else the game's. Its addresses are on recomplauncher.com.
+QString recompArt(const QJsonObject &entry, const QString &kind)
+{
+    const QString avatar = entry.value("developer_avatar").toString();
+    QString url = entry.value("project_" + kind).toString();
+    if (url.isEmpty() || url == avatar)
+        url = entry.value(kind).toString();
+    if (url.isEmpty() || url == avatar)
+        return {};
+    if (url.startsWith("http"))
+        return url;
+    return "https://recomplauncher.com" + (url.startsWith('/') ? url : "/" + url);
+}
+
 // Each game's command -> the folder it has to be started in, from the last refresh()
 QHash<QString, QString> &startFolders()
 {
@@ -190,6 +238,7 @@ void GameLibrary::refresh()
     QList<Game> games = scanSteam();
     games += scanHeroic();
     games += scanFaugus();
+    games += scanRecompLauncher();
     games += scanFolders(savedFolders("games"));
     games += scanRoms(savedFolders("roms"));
 
@@ -531,6 +580,80 @@ QList<Game> GameLibrary::scanFaugus()
             const QString banner = install.dataDir + "/banners/" + id + ".png";
             if (QFile::exists(banner))
                 game.banner = QUrl::fromLocalFile(banner).toString();
+
+            games << game;
+        }
+    }
+    return games;
+}
+
+// RecompLauncher's recomps: the ones installed in its library (library.json,
+// in its own folder or its Flatpak's). Each starts through RecompLauncher
+// (--play), the way its own Steam and desktop shortcuts do, so its play time,
+// Easy Setup and each game's settings still work; it shows no window of its
+// own then, and closes with the game. Pictures: the ones you picked in
+// RecompLauncher, else the ones from its list of recomps.
+QList<Game> GameLibrary::scanRecompLauncher()
+{
+    const QString home = QDir::homePath();
+    struct Install { QString dataDir; QString flatpak; };
+    const QList<Install> installs = {
+        { home + "/.local/share/com.recomplauncher.app", "" },
+        { home + "/.var/app/com.recomplauncher.RecompLauncher/data/com.recomplauncher.app",
+         "com.recomplauncher.RecompLauncher" },
+        };
+
+    QList<Game> games;
+    QStringList seenIds;
+    for (const Install &install : installs) {
+        const QJsonObject installed = readJson(install.dataDir + "/library.json").object()
+        .value("installed").toObject();
+        if (installed.isEmpty())
+            continue;
+        const QString launcher = install.flatpak.isEmpty() ? recompLauncherProgram()
+                                                           : "flatpak run " + install.flatpak;
+        if (launcher.isEmpty()) {
+            qWarning("Games: RecompLauncher's games are there, but not RecompLauncher itself to start them");
+            continue;
+        }
+        const QJsonArray catalog = readJson(install.dataDir + "/cache/pc-catalog.json").object()
+                                       .value("apps").toArray();
+        const QDir dataDir(install.dataDir);
+
+        for (auto it = installed.constBegin(); it != installed.constEnd(); ++it) {
+            const QJsonObject info = it.value().toObject();
+            const QString id = info.value("id").toString(it.key());
+            static const QRegularExpression plainId("^[A-Za-z0-9._-]+$");
+            if (!plainId.match(id).hasMatch() || seenIds.contains(id))
+                continue;
+            const QString path = info.value("path").toString();
+            if (!path.isEmpty() && !QDir(path).exists())
+                continue;                       // on a drive that isn't plugged in
+            seenIds << id;
+
+            Game game;
+            game.name = info.value("name").toString();
+            if (game.name.isEmpty())
+                game.name = id;
+            game.source = "RecompLauncher";
+            game.command = launcher + " --play " + id;
+            game.direct = true;                 // marked as a game: RecompLauncher passes it on to the game
+
+            for (const QJsonValue &value : catalog) {
+                const QJsonObject entry = value.toObject();
+                if (entry.value("id").toString() == id) {
+                    game.cover = recompArt(entry, "cover");
+                    game.hero = recompArt(entry, "hero");
+                    break;
+                }
+            }
+            const QString cover = info.value("cover_file").toString();
+            if (!cover.isEmpty() && QFile::exists(dataDir.filePath(cover)))
+                game.cover = QUrl::fromLocalFile(dataDir.filePath(cover)).toString();
+            const QString hero = info.value("hero_file").toString();
+            if (!hero.isEmpty() && QFile::exists(dataDir.filePath(hero)))
+                game.hero = QUrl::fromLocalFile(dataDir.filePath(hero)).toString();
+            game.banner = game.hero;
 
             games << game;
         }

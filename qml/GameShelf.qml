@@ -29,6 +29,7 @@ FocusScope {
         { label: "Steam", icon: "controller" },
         { label: "Heroic", icon: "controller" },
         { label: "Faugus", icon: "controller" },
+        { label: "RecompLauncher", icon: "controller" },
         { label: "Linux", icon: "folder" },
         { label: "Emulators", icon: "console" }
     ]

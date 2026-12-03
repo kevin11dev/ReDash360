@@ -9,6 +9,8 @@ Rectangle{
         Steam: { top: "#2A475E", bottom: "#171D25", line: "#66C0F4", icon: "steam,com.valvesoftware.Steam" },
         Heroic: { top: "#7246D6", bottom: "#3A1D82", line: "#B9A2FF", icon: "heroic,com.heroicgameslauncher.hgl" },
         Faugus: { top: "#1E7F75", bottom: "#0D4842", line: "#6EE6D6", icon: "faugus-launcher,io.github.Faugus.faugus-launcher" },
+        RecompLauncher: { top: "#1A3358", bottom: "#0B1220", line: "#34F2E8",
+                          icon: "recomplauncher,com.recomplauncher.RecompLauncher,com.recomplauncher.app" },
         Linux: { top: "#3B3B3B", bottom: "#161616", line: "#F5C211", icon: "" }      // from Game Folders
     })
     // ROMs: each console's banner in its maker's colours, with no icon
