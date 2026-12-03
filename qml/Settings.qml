@@ -2,6 +2,7 @@ import QtQuick
 
 TilePage {
     id: root
+    cellWidth: 247
     cellHeight: 292
 
     Tile{                                       //System
@@ -61,11 +62,20 @@ TilePage {
         onActivated: root.controllersRequested()
     }
 
+    Tile{                                       //Bluetooth
+        id: bluetoothTile
+        label: "Bluetooth"
+        icon: "bluetooth"
+        column: 3; row: 1
+        onActivated: root.bluetoothRequested()
+    }
+
     Tile{                                       //Turn Off
         id: turnOffTile
         label: "Turn Off"
         icon: "power"
-        column: 3; row: 1
+        column: 4; row: 0
+        rowSpan: 2
         onActivated: root.powerRequested()
     }
 }

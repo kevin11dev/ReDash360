@@ -14,6 +14,7 @@ FocusScope {
     signal pinsRequested()
     signal profileRequested()
     signal networkRequested()
+    signal bluetoothRequested()
     signal storageRequested()
     signal controllersRequested()
     signal systemRequested()

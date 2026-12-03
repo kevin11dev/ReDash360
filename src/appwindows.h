@@ -33,6 +33,9 @@ int frontChanges();
 // The title of the window in front, the same way ("" if it isn't known)
 QString frontTitle();
 
+// Is the window in front fullscreen (a game, almost always)? The same way
+bool frontFullScreen();
+
 // Ask the windows of the program with this process id to close, as if you'd
 // clicked their X, so an app gets to save first (or ask). True if it had one.
 bool close(qint64 pid);

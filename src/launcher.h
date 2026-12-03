@@ -38,6 +38,10 @@ public:
 
     static bool gameRunning();
 
+    // Is this program a game: started by Steam, Heroic, Faugus, Lutris or
+    // RecompLauncher, or by ReDash360 as one (walks up the programs that started it)
+    static bool isGameProcess(qint64 pid);
+
     // Does this program (or the one that started it) read a controller
     // itself? Like Steam's Big Picture, an app with a TV mode, Moonlight or
     // an emulator

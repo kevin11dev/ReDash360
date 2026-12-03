@@ -671,15 +671,21 @@ void Gamepad::updateMouseMode()
     // or every press would count twice. Only looked at once a second, as it
     // reads /proc.
     if (!m_gameCheck.isValid() || m_gameCheck.elapsed() >= GameCheckMs) {
-        m_gameRunning = Launcher::gameRunning();
         const qint64 front = AppWindows::frontApp();
+        // A game: one running anywhere that Steam or Proton runs, or the one
+        // in front, started by a launcher (Heroic, Lutris, RecompLauncher...
+        // native Linux games too)
+        m_gameRunning = Launcher::gameRunning() || Launcher::isGameProcess(front);
         if (front != m_front) {
             m_front = front;
             m_mouseWanted = false;              // View's "the mouse after all" was for the last one
         }
-        // Which window is in front isn't known (not Plasma or Hyprland): any
-        // streaming app or emulator that's running has the controller
-        const bool has = front > 0 ? Launcher::readsController(front) : Launcher::playerRunning();
+        // A fullscreen window in front is almost always a game, however it
+        // was started, so it gets the controller too (View still gives you
+        // the mouse there). Which window is in front isn't known (not Plasma
+        // or Hyprland): any streaming app or emulator that's running has it
+        const bool has = front > 0 ? (AppWindows::frontFullScreen() || Launcher::readsController(front))
+                                   : Launcher::playerRunning();
         if (has != m_appHasController)
             qInfo("Controller as mouse: %s", has ? "the app in front reads the controller itself, so it has it"
                                                  : "the app in front doesn't read the controller");

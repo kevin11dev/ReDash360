@@ -476,6 +476,16 @@ bool Launcher::readsController(qint64 pid)
     return false;
 }
 
+bool Launcher::isGameProcess(qint64 pid)
+{
+#ifdef Q_OS_LINUX
+    return pid > 0 && isGame(pid);
+#else
+    Q_UNUSED(pid)
+    return false;
+#endif
+}
+
 bool Launcher::gameRunning()
 {
 #ifdef Q_OS_LINUX

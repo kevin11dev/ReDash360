@@ -53,6 +53,7 @@ class FrontWindow : public QDBusVirtualObject
 public:
     qint64 pid = 0;
     QString title;
+    bool fullScreen = false;
     int changes = 0;
 
     QString introspect(const QString &) const override { return {}; }
@@ -62,6 +63,7 @@ public:
             return false;
         pid = message.arguments().constFirst().toString().toLongLong();
         title = message.arguments().value(1).toString();
+        fullScreen = message.arguments().value(2).toString() == "1";
         ++changes;
         connection.send(message.createReply());
         return true;
@@ -202,14 +204,24 @@ workspace.windowRemoved.connect(w => {
 if (dashboardShown())
     fillAll();
 
-// Which window is in front, for the dashboard: an app there that reads the
-// controller itself gets it, instead of the controller working the mouse
+// Which window is in front, and whether it's fullscreen, for the dashboard:
+// an app there that reads the controller itself, or a game, gets it, instead
+// of the controller working the mouse. Told again when it goes fullscreen.
 const dashboardBus = "%2";
+let watched = null;
 function tellFront() {
     const w = workspace.activeWindow;
+    if (w !== watched) {
+        if (watched && watched.fullScreenChanged) {
+            try { watched.fullScreenChanged.disconnect(tellFront); } catch (e) {}
+        }
+        watched = w;
+        if (w && w.fullScreenChanged)
+            w.fullScreenChanged.connect(tellFront);
+    }
     if (dashboardBus)
         callDBus(dashboardBus, "/FrontWindow", "io.github.kevin11dev.ReDash360", "front",
-                 w ? String(w.pid) : "0", w ? String(w.caption) : "");
+                 w ? String(w.pid) : "0", w ? String(w.caption) : "", w && w.fullScreen ? "1" : "0");
 }
 workspace.windowActivated.connect(tellFront);
 tellFront();
@@ -328,6 +340,25 @@ qint64 AppWindows::frontApp()
     if (desktop.contains("Hyprland"))       // {"pid": 1234, "class": ..., ...}
         return QJsonDocument::fromJson(hyprctl({ "activewindow", "-j" }).toUtf8()).object().value("pid").toInteger();
     return 0;
+}
+
+bool AppWindows::frontFullScreen()
+{
+    const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
+#ifdef HAVE_QTDBUS
+    if (desktop.contains("KDE"))
+        return frontWindow()->fullScreen;
+#endif
+    if (desktop.contains("Hyprland")) {
+        // Newer Hyprland: "fullscreen": 0 none, 1 maximized, 2 fullscreen, 3 both;
+        // older: "fullscreen": true with "fullscreenMode" 0 (fullscreen) or 1 (maximized)
+        const QJsonObject window = QJsonDocument::fromJson(hyprctl({ "activewindow", "-j" }).toUtf8()).object();
+        const QJsonValue fullScreen = window.value("fullscreen");
+        if (fullScreen.isBool())
+            return fullScreen.toBool() && window.value("fullscreenMode").toInt() == 0;
+        return fullScreen.toInt() >= 2;
+    }
+    return false;
 }
 
 int AppWindows::frontChanges()

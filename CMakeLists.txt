@@ -79,6 +79,7 @@ set(qml_files
     qml/Notification.qml
     qml/NotificationWindow.qml
     qml/Notifications.qml
+    qml/BluetoothScreen.qml
 )
 
 # Inside the module each file keeps its plain name (Main.qml, not
@@ -125,6 +126,8 @@ qt_add_qml_module(appReDash360
         src/tvwatch.h src/tvwatch.cpp
         src/uninstaller.h src/uninstaller.cpp
         src/ownaddons.h src/ownaddons.cpp
+        src/bluetooth.h src/bluetooth.cpp
+
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

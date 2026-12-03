@@ -52,6 +52,8 @@ ApplicationWindow {
                               pinShelf.close()
                         if(networkScreen.visible)
                               networkScreen.close()
+                        if(bluetoothScreen.visible)
+                              bluetoothScreen.close()
                         if(storageScreen.visible)
                               storageScreen.close()
                         if(controllersScreen.visible)
@@ -115,7 +117,7 @@ ApplicationWindow {
 
       readonly property int pageWidth: 1252
       readonly property int pageGap: 160
-      readonly property bool subScreenOpen: shelf.visible || appShelf.visible || recentShelf.visible || pinShelf.visible || profileScreen.visible || gameDetails.visible || networkScreen.visible || storageScreen.visible || controllersScreen.visible || systemScreen.visible || displaySoundScreen.visible || preferencesScreen.visible || searchScreen.visible || newsScreen.visible || addOnsScreen.visible || updateScreen.visible
+      readonly property bool subScreenOpen: shelf.visible || appShelf.visible || recentShelf.visible || pinShelf.visible || profileScreen.visible || gameDetails.visible || networkScreen.visible || bluetoothScreen.visible || storageScreen.visible || controllersScreen.visible || systemScreen.visible || displaySoundScreen.visible || preferencesScreen.visible || searchScreen.visible || newsScreen.visible || addOnsScreen.visible || updateScreen.visible
       readonly property bool cardOpen: powerMenu.visible || signOutCard.visible || getAppCard.visible
                                        || updateCard.visible || restartCard.visible
       readonly property Window guideOverlay: overlay
@@ -247,6 +249,7 @@ ApplicationWindow {
                               function onPinsRequested(){pinShelf.open()}
                               function onProfileRequested() {profileScreen.open()}
                               function onNetworkRequested() {networkScreen.open()}
+                              function onBluetoothRequested() {bluetoothScreen.open()}
                               function onStorageRequested() {storageScreen.open()}
                               function onControllersRequested() {controllersScreen.open()}
                               function onSystemRequested() {systemScreen.open()}
@@ -313,6 +316,11 @@ ApplicationWindow {
 
             NetworkScreen{
                   id: networkScreen
+                  anchors.fill: parent
+            }
+
+            BluetoothScreen{
+                  id: bluetoothScreen
                   anchors.fill: parent
             }
 

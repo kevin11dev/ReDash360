@@ -205,5 +205,16 @@ var shapes = {
         fill: "M24,0 A24,24 0 1,1 24,48 A24,24 0 1,1 24,0 Z " +
               "M24.0,12.3 L27.3,20.8 L36.4,21.3 L29.3,27.0 L31.6,35.9 " +
               "L24.0,30.9 L16.4,35.9 L18.7,27.0 L11.6,21.3 L20.7,20.8 Z"
+    },
+    // Bluetooth's rune
+    bluetooth: {
+        line: "M14,15 L33,32 L24,41 V7 L33,16 L14,33",
+        width: 4
+    },
+    // Headphones: the band over the top, and the two ear cups
+    headset: {
+        fill: "M6,26 H15 V41 H11 Q6,41 6,36 Z M33,26 H42 V36 Q42,41 37,41 H33 Z",
+        line: "M8,30 V25 A16,16 0 0,1 40,25 V30",
+        width: 4
     }
 }
