@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJSEngine>
 #include <QKeyEvent>
@@ -107,6 +108,22 @@ QString bluetoothAddress(const char *serial)
     static const QRegularExpression address("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$");
     const QString text = QString::fromUtf8(serial ? serial : "").trimmed();
     return address.match(text).hasMatch() ? text.toUpper().replace('-', ':') : QString();
+}
+
+// A phone's controller (phonecontrollers.cpp): SDL calls it an Xbox 360
+// controller like any other, but Linux still knows it by the name it was given
+bool isPhone(SDL_GameController *controller)
+{
+#if defined(Q_OS_LINUX) && SDL_VERSION_ATLEAST(2, 24, 0)
+    const char *path = SDL_GameControllerPath(controller);         // "/dev/input/event12"
+    if (!path)
+        return false;
+    QFile name("/sys/class/input/" + QFileInfo(QString::fromUtf8(path)).fileName() + "/device/name");
+    return name.open(QIODevice::ReadOnly) && name.readAll().startsWith("ReDash360 Phone");
+#else
+    Q_UNUSED(controller)
+    return false;
+#endif
 }
 
 // Linux keeps many wireless controllers' batteries in /sys/class/power_supply,
@@ -372,6 +389,9 @@ void Gamepad::open(int deviceIndex)
     pad.type = controllerType(controller);
     pad.player = player;
     pad.address = bluetoothAddress(SDL_GameControllerGetSerial(controller));
+    pad.phone = isPhone(controller);
+    if (pad.phone)
+        pad.name = QStringLiteral("Phone Controller");
     SDL_GameControllerSetPlayerIndex(controller, player - 1);   // lights its LEDs, where it has them
     m_pads.insert(id, pad);
     qInfo("Gamepad: opened %s as player %d", qPrintable(pad.name), player);
@@ -468,6 +488,7 @@ void Gamepad::updateList()
             { "percent", pad.percent },
             { "wired", pad.wired },
             { "bluetooth", !pad.address.isEmpty() },
+            { "phone", pad.phone },
             };
     }
     std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {

@@ -127,7 +127,15 @@ qt_add_qml_module(appReDash360
         src/uninstaller.h src/uninstaller.cpp
         src/ownaddons.h src/ownaddons.cpp
         src/bluetooth.h src/bluetooth.cpp
+        src/virtualpad.h src/virtualpad.cpp
+        src/phonecontrollers.h src/phonecontrollers.cpp
+)
 
+# The page a phone opens to be a controller (phonecontrollers.cpp serves it)
+qt_add_resources(appReDash360 "phone"
+    PREFIX "/phone"
+    BASE phone
+    FILES phone/controller.html
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.

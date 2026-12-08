@@ -211,6 +211,13 @@ var shapes = {
         line: "M14,15 L33,32 L24,41 V7 L33,16 L14,33",
         width: 4
     },
+    // A phone on its side in a controller's grips, its screen cut out
+    phonepad: {
+        fill: "M12,15 H36 Q38,15 38,17 V31 Q38,33 36,33 H12 Q10,33 10,31 V17 Q10,15 12,15 Z" +
+              "M13,18 H35 V30 H13 Z" +
+              "M8.5,13 H6 Q2,13 2,18 V34 Q2,39 6.5,39 Q8.5,39 8.5,36 Z" +
+              "M39.5,13 H42 Q46,13 46,18 V34 Q46,39 41.5,39 Q39.5,39 39.5,36 Z"
+    },
     // Headphones: the band over the top, and the two ear cups
     headset: {
         fill: "M6,26 H15 V41 H11 Q6,41 6,36 Z M33,26 H42 V36 Q42,41 37,41 H33 Z",

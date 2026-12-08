@@ -77,6 +77,7 @@ private:
         QString battery;
         int percent = -1;
         bool wired = false;
+        bool phone = false;             // a phone's controller (phonecontrollers.cpp)
         bool warned = false;            // told about a low battery already
     };
 
