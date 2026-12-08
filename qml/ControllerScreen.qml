@@ -3,14 +3,16 @@ import QtQuick
 // Settings > Controllers: every connected controller with its player number
 // and battery. Pick one to test it (a live picture of the controller that
 // lights up every button and moves with the sticks and triggers, to spot
-// stick drift), make it vibrate, or turn it off.
+// stick drift), make it vibrate, or turn it off. At the bottom, Phone as
+// Controller: a controller your phone sits in (like a GameSir X5 Lite) plays
+// here over Wi-Fi (PhoneControllers, phonecontrollers.cpp).
 FocusScope {
     id: controllersScreen
     visible: false
 
     property Item returnFocusTo: null
 
-    // "list", "pad" (one controller) or "test"
+    // "list", "pad" (one controller), "test" or "phone" (Phone as Controller)
     property string view: "list"
     property int padId: -1
     readonly property var pad: Gamepad.controllers.find(c => c.id === padId) || null
@@ -45,7 +47,12 @@ FocusScope {
     }
 
     function back() {
-        if (view === "test") {
+        if (view === "phone") {
+            view = "list"
+            list.currentIndex = list.count - 1      // back on Phone as Controller
+            list.forceActiveFocus()
+            panelAnimation.restart()
+        } else if (view === "test") {
             Gamepad.captured = false
             view = "pad"
             padList.forceActiveFocus()
@@ -63,6 +70,63 @@ FocusScope {
         padList.currentIndex = 0
         padList.forceActiveFocus()
         panelAnimation.restart()
+    }
+
+    function showPhone() {
+        padId = -1
+        PhoneControllers.refresh()              // this PC's address may have changed
+        view = "phone"
+        phoneList.currentIndex = 0
+        phoneList.forceActiveFocus()
+        panelAnimation.restart()
+    }
+
+    // A row in the list: Phone as Controller, or a controller
+    function choose(row) {
+        if (!row)
+            return
+        if (row.phoneRow)
+            showPhone()
+        else
+            showPad(row.id)
+    }
+
+    // Phone as Controller's rows: "power" (turn on or off) and "code" (a new code)
+    function phoneUsable(row) {
+        return row === "power" || (PhoneControllers.enabled && PhoneControllers.problem === "")
+    }
+
+    function activatePhone(row) {
+        if (!phoneUsable(row))
+            return
+        if (row === "power") {
+            PhoneControllers.enabled = !PhoneControllers.enabled
+        } else if (PhoneControllers.phones.length === 0) {
+            PhoneControllers.newCode()
+        } else {
+            card.title = "New Code?"
+            card.message = "Every phone connected now is disconnected, and has to type the new code to play again."
+            card.options = [{ label: "New Code", run: () => PhoneControllers.newCode() },
+                            { label: "Cancel", run: () => {} }]
+            card.defaultIndex = 1                // Cancel first, to be safe
+            card.open()
+        }
+    }
+
+    // "Connected", or "Reconnecting…" for a minute after a phone drops out
+    function phoneWords(phone) {
+        return phone.connected ? "Connected" : "Reconnecting…"
+    }
+
+    // Under Phone as Controller in the list
+    function phoneSummary() {
+        if (!PhoneControllers.enabled)
+            return "Off  ·  Play with the controller your phone sits in"
+        if (PhoneControllers.problem !== "")
+            return "Can't start"
+        const playing = PhoneControllers.phones.filter(p => p.connected).length
+        return playing === 0 ? "On  ·  " + PhoneControllers.address
+             : "On  ·  " + playing + (playing === 1 ? " phone playing" : " phones playing")
     }
 
     function showTest() {
@@ -88,9 +152,9 @@ FocusScope {
         }
     }
 
-    // "Bluetooth", "Wired", "Wireless" or ""
+    // "Phone", "Bluetooth", "Wired", "Wireless" or ""
     function connection(c) {
-        return c.bluetooth ? "Bluetooth" : c.wired ? "Wired" : c.battery !== "" ? "Wireless" : ""
+        return c.phone ? "Phone" : c.bluetooth ? "Bluetooth" : c.wired ? "Wired" : c.battery !== "" ? "Wireless" : ""
     }
 
     // "Medium (55%)", "Full", "" when it can't be read
@@ -123,7 +187,7 @@ FocusScope {
 
     // The controller you were looking at was unplugged or turned off
     onPadChanged: {
-        if (pad === null && view !== "list") {
+        if (pad === null && (view === "pad" || view === "test")) {
             Gamepad.captured = false
             view = "list"
             list.forceActiveFocus()
@@ -133,7 +197,7 @@ FocusScope {
     Timer {
         interval: 16
         repeat: true
-        running: controllersScreen.visible && controllersScreen.view !== "list"
+        running: controllersScreen.visible && (controllersScreen.view === "pad" || controllersScreen.view === "test")
         onTriggered: {
             const current = Gamepad.state(controllersScreen.padId)
             controllersScreen.input = current
@@ -163,7 +227,8 @@ FocusScope {
         anchors.verticalCenter: parent.top
         anchors.verticalCenterOffset: 120
         text: controllersScreen.view === "list" ? "Controllers"
-            : controllersScreen.view === "test" ? "Test Controller" : "Controller"
+            : controllersScreen.view === "test" ? "Test Controller"
+            : controllersScreen.view === "phone" ? "Phone as Controller" : "Controller"
         color: "white"
         font.pixelSize: 50
     }
@@ -175,7 +240,7 @@ FocusScope {
         anchors.verticalCenterOffset: 124
         width: 900
         horizontalAlignment: Text.AlignRight
-        visible: controllersScreen.view !== "list" && controllersScreen.pad !== null
+        visible: (controllersScreen.view === "pad" || controllersScreen.view === "test") && controllersScreen.pad !== null
         text: controllersScreen.pad ? controllersScreen.pad.name : ""
         color: "white"
         font.pixelSize: 36
@@ -197,29 +262,31 @@ FocusScope {
                 GradientStop { position: 1.0; color: "#D5DFE0" }
             }
 
-            // Every controller
+            // Every controller, then Phone as Controller
             ListView {
                 id: list
+                readonly property bool none: Gamepad.controllers.length === 0
+                y: none ? 156 : 0                   // under "No controllers are connected"
                 width: parent.width
-                height: Math.floor(parent.height / 156) * 156
+                height: Math.floor((parent.height - y) / 156) * 156
                 visible: controllersScreen.view === "list"
                 clip: true
                 interactive: false
                 keyNavigationEnabled: true
                 highlightMoveDuration: 0
-                model: Gamepad.controllers
+                model: Gamepad.controllers.concat([{ phoneRow: true }])
                 onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
                 delegate: PadRow {}
 
-                Keys.onReturnPressed: if (currentIndex >= 0 && count > 0) controllersScreen.showPad(Gamepad.controllers[currentIndex].id)
-                Keys.onEnterPressed: if (currentIndex >= 0 && count > 0) controllersScreen.showPad(Gamepad.controllers[currentIndex].id)
+                Keys.onReturnPressed: controllersScreen.choose(model[currentIndex])
+                Keys.onEnterPressed: controllersScreen.choose(model[currentIndex])
             }
 
             Text {
                 x: 45; y: 40
                 width: parent.width - 90
-                visible: controllersScreen.view === "list" && list.count === 0
+                visible: controllersScreen.view === "list" && list.none
                 text: "No controllers are connected. Plug one in, or turn on a wireless one."
                 color: "#333333"
                 font.pixelSize: 36
@@ -245,6 +312,83 @@ FocusScope {
 
                 Keys.onReturnPressed: controllersScreen.activate(model[currentIndex])
                 Keys.onEnterPressed: controllersScreen.activate(model[currentIndex])
+            }
+
+            // Phone as Controller: on or off, and a new code
+            ListView {
+                id: phoneList
+                width: parent.width
+                height: count * 70
+                visible: controllersScreen.view === "phone"
+                interactive: false
+                keyNavigationEnabled: true
+                highlightMoveDuration: 0
+                model: ["power", "code"]
+
+                delegate: MenuRow {
+                    label: modelData === "power"
+                           ? (PhoneControllers.enabled ? "Turn Off Phone Controllers" : "Turn On Phone Controllers")
+                           : "New Code"
+                    usable: controllersScreen.phoneUsable(modelData)
+                    onChosen: controllersScreen.activatePhone(modelData)
+                }
+
+                Keys.onReturnPressed: controllersScreen.activatePhone(model[currentIndex])
+                Keys.onEnterPressed: controllersScreen.activatePhone(model[currentIndex])
+            }
+
+            // The phones playing (or just dropped out), under the rows
+            Column {
+                x: 45; y: phoneList.height + 44
+                width: parent.width - 90
+                spacing: 18
+                visible: controllersScreen.view === "phone" && PhoneControllers.enabled
+                         && PhoneControllers.problem === ""
+
+                Text {
+                    text: "Phones"
+                    color: "#5A6064"
+                    font.pixelSize: 28
+                }
+                Text {
+                    visible: PhoneControllers.phones.length === 0
+                    width: parent.width
+                    text: "None yet. Up to four can play at once."
+                    color: "#333333"
+                    font.pixelSize: 30
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: PhoneControllers.phones
+                    Item {
+                        required property var modelData
+                        width: parent.width
+                        height: 60
+                        TileIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 52; height: 52
+                            name: "phonepad"
+                            color: "#333333"
+                            opacity: parent.modelData.connected ? 1 : 0.5
+                        }
+                        Text {
+                            x: 72
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - x - 220
+                            text: parent.modelData.name
+                            color: "#222222"
+                            font.pixelSize: 32
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: controllersScreen.phoneWords(parent.modelData)
+                            color: parent.modelData.connected ? "#1E8E10" : "#5A6064"
+                            font.pixelSize: 28
+                        }
+                    }
+                }
             }
         }
 
@@ -301,6 +445,122 @@ FocusScope {
             }
         }
 
+        // Right of Phone as Controller: what it is, or how to connect a phone
+        Rectangle {
+            id: phoneHelp
+            x: 660
+            width: 660; height: parent.height
+            visible: controllersScreen.view === "phone"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#C3C9CD" }
+                GradientStop { position: 1.0; color: "#9EA6AA" }
+            }
+
+            // "off", "problem", "offline" (no network) or "ready"
+            readonly property string stage: !PhoneControllers.enabled ? "off"
+                : PhoneControllers.problem !== "" ? "problem"
+                : PhoneControllers.address === "" ? "offline" : "ready"
+
+            // Off, something in the way, or no network: an icon, a title and why
+            Column {
+                x: 40; y: 40
+                width: parent.width - 80
+                spacing: 24
+                visible: phoneHelp.stage !== "ready"
+
+                TileIcon {
+                    width: 96; height: 96
+                    name: "phonepad"
+                    color: "#2E3336"
+                }
+                Text {
+                    width: parent.width
+                    text: phoneHelp.stage === "off" ? "Play with Your Phone"
+                        : phoneHelp.stage === "offline" ? "Not on a Network" : "Phone Controllers Can't Start"
+                    color: "#2E3336"
+                    font.pixelSize: 36
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    width: parent.width
+                    text: phoneHelp.stage === "off"
+                          ? "Got a controller your phone sits in, like a GameSir X5 Lite or a Backbone? "
+                            + "Play with it here: your phone sends what you press to ReDash360 over Wi-Fi, "
+                            + "and games see an Xbox 360 controller.\n\nTurn on Phone Controllers to get "
+                            + "the address and code to open on your phone."
+                        : phoneHelp.stage === "offline"
+                          ? "Connect this PC to the same Wi-Fi as your phone, and the address to open shows up here."
+                        : PhoneControllers.problem
+                    color: "#3A4044"
+                    font.pixelSize: 28
+                    lineHeight: 1.1
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            // Ready: where to go on the phone, and the code
+            Column {
+                x: 40; y: 34
+                width: parent.width - 80
+                spacing: 10
+                visible: phoneHelp.stage === "ready"
+
+                Step {
+                    number: 1
+                    text: "On the same Wi-Fi, open Chrome (Android) or Safari (iPhone) on your phone and go to"
+                }
+                Text {
+                    x: 48
+                    width: parent.width - 48
+                    height: 74
+                    text: PhoneControllers.address
+                    color: "#111111"
+                    font.pixelSize: 56
+                    font.bold: true
+                    fontSizeMode: Text.HorizontalFit     // a long address shrinks to fit
+                    minimumPixelSize: 30
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Item { width: 1; height: 8 }
+                Step {
+                    number: 2
+                    text: "It warns the connection isn't private. That's expected: ReDash360 made its own "
+                          + "certificate. Chrome: Advanced, then Proceed. Safari: Show Details, then visit this website."
+                }
+                Item { width: 1; height: 8 }
+                Step {
+                    number: 3
+                    text: "Type this code"
+                }
+                Text {
+                    x: 48
+                    text: PhoneControllers.code
+                    color: "#111111"
+                    font.pixelSize: 72
+                    font.bold: true
+                    font.letterSpacing: 14
+                }
+                Item { width: 1; height: 8 }
+                Text {
+                    x: 48
+                    width: parent.width - 48
+                    visible: PhoneControllers.firewall
+                    text: "Phone can't connect? This PC's firewall is on. Let phones in once, in a terminal:"
+                    color: "#3A4044"
+                    font.pixelSize: 24
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    x: 48
+                    visible: PhoneControllers.firewall
+                    text: "sudo ufw allow " + PhoneControllers.port + "/tcp"
+                    color: "#111111"
+                    font.pixelSize: 26
+                    font.family: "monospace"
+                }
+            }
+        }
+
         // Like the 360's lists: the panel grows out of the middle
         ParallelAnimation {
             id: panelAnimation
@@ -318,6 +578,8 @@ FocusScope {
             label: "Select"
             visible: controllersScreen.view === "pad"
                      ? padList.currentIndex !== 2 || (controllersScreen.pad !== null && controllersScreen.pad.bluetooth)
+                     : controllersScreen.view === "phone"
+                     ? controllersScreen.phoneUsable(phoneList.model[phoneList.currentIndex])
                      : list.count > 0
         }
         ButtonHint { button: "B"; label: "Back" }
@@ -413,14 +675,36 @@ FocusScope {
         icon: "!"
     }
 
+    // A phone's controller connected or went, anywhere, over games too. This
+    // is also what starts phone controllers when ReDash360 starts, if they're on
+    Connections {
+        target: PhoneControllers
+        function onPhoneConnected(name) {
+            Notifications.show({ title: "Phone controller connected", text: name, glyph: "phonepad" })
+        }
+        function onPhoneDisconnected(name) {
+            Notifications.show({ title: "Phone controller disconnected", text: name, glyph: "phonepad" })
+        }
+    }
+
+    // Switched Wi-Fi with Phone as Controller open: the new address
+    Timer {
+        interval: 5000
+        repeat: true
+        running: controllersScreen.visible && controllersScreen.view === "phone"
+        onTriggered: PhoneControllers.refresh()
+    }
+
     // ---- Pieces ----------------------------------------------------------------
 
     // A controller in the list: its name, then its player number and connection,
-    // with its battery on the right
+    // with its battery on the right. Or the last row, Phone as Controller: on
+    // or off, and how many phones are playing
     component PadRow: Rectangle {
         id: row
         required property int index
         required property var modelData
+        readonly property bool phoneRow: modelData.phoneRow === true
         readonly property bool selected: ListView.isCurrentItem && ListView.view.activeFocus
         readonly property color ink: selected ? "white" : "#333333"
 
@@ -433,7 +717,7 @@ FocusScope {
             anchors.verticalCenter: parent.top
             anchors.verticalCenterOffset: 48
             width: 68; height: 68
-            name: "controller"
+            name: row.phoneRow ? "phonepad" : "controller"
             color: row.ink
         }
         Text {
@@ -441,7 +725,7 @@ FocusScope {
             anchors.verticalCenter: parent.top
             anchors.verticalCenterOffset: 48
             width: parent.width - x - 340
-            text: row.modelData.name
+            text: row.phoneRow ? "Phone as Controller" : row.modelData.name
             color: row.ink
             font.pixelSize: 36
             elide: Text.ElideRight
@@ -450,10 +734,13 @@ FocusScope {
             x: 128
             anchors.verticalCenter: parent.top
             anchors.verticalCenterOffset: 119
-            text: [row.modelData.player > 0 ? "Player " + row.modelData.player : "",
+            width: parent.width - x - 47
+            text: row.phoneRow ? controllersScreen.phoneSummary()
+                : [row.modelData.player > 0 ? "Player " + row.modelData.player : "",
                    controllersScreen.connection(row.modelData)].filter(t => t !== "").join("  ·  ")
             color: row.ink
             font.pixelSize: 32
+            elide: Text.ElideRight
         }
         Row {
             anchors.right: parent.right
@@ -461,13 +748,14 @@ FocusScope {
             anchors.verticalCenter: parent.top
             anchors.verticalCenterOffset: 48
             spacing: 16
+            visible: !row.phoneRow
             BatteryIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                level: row.modelData.battery
+                level: row.phoneRow ? "" : row.modelData.battery
                 color: row.ink
             }
             Text {
-                text: controllersScreen.batteryWords(row.modelData)
+                text: row.phoneRow ? "" : controllersScreen.batteryWords(row.modelData)
                 color: row.ink
                 font.pixelSize: 32
             }
@@ -487,7 +775,7 @@ FocusScope {
             onEntered: if (Pointer.active) row.ListView.view.currentIndex = row.index
             onClicked: {
                 row.ListView.view.currentIndex = row.index
-                controllersScreen.showPad(row.modelData.id)
+                controllersScreen.choose(row.modelData)
             }
         }
     }
@@ -531,6 +819,38 @@ FocusScope {
                 menuRow.ListView.view.currentIndex = menuRow.index
                 menuRow.chosen()
             }
+        }
+    }
+
+    // "1  On your phone…": a number in a circle, then what to do
+    component Step: Item {
+        id: step
+        property int number
+        property string text
+        width: parent ? parent.width : 0
+        height: Math.max(36, words.implicitHeight)
+
+        Rectangle {
+            width: 36; height: 36
+            radius: 18
+            color: "#2E3336"
+            Text {
+                anchors.centerIn: parent
+                text: step.number
+                color: "white"
+                font.pixelSize: 22
+                font.bold: true
+            }
+        }
+        Text {
+            id: words
+            x: 48
+            y: 2
+            width: parent.width - x
+            text: step.text
+            color: "#2E3336"
+            font.pixelSize: 26
+            wrapMode: Text.WordWrap
         }
     }
 
