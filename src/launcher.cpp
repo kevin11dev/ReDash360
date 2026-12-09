@@ -1,10 +1,12 @@
 #include "launcher.h"
 #include "appwindows.h"
 #include "gamelibrary.h"
+#include "gameoptions.h"
 #include <signal.h>
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDeadlineTimer>
 #include <QFile>
 #include <QSaveFile>
 #include <QSet>
@@ -251,32 +253,77 @@ bool Launcher::run(const QString &command)
         // Steam itself (not one of its games) opens in Big Picture, or switches
         // to it when it's open already.
         if (isSteam(program, arguments)) {
-            const bool running = steamRunning();
-            if (!running)
-                turnOffSteamGuideButton();
+        const bool running = steamRunning();
+        if (!running) {
+            turnOffSteamGuideButton();
+            GameOptions::writeSteam();      // a game's graphics card or MangoHud, waiting to go in
+        } else if (GameOptions::steamWaiting(command)) {
+            restartSteam(program, arguments, command);
+            return true;
+        }
             if (!command.contains("steam://"))
                 arguments << (running ? "steam://open/bigpicture" : "-gamepadui");
         }
     #endif
 
-    // Detached: the program keeps running on its own, even after ReDash360 quits.
-    // A game that has to be started in its own folder (Faugus's) is started there.
-    QProcess process;
-    process.setProgram(program);
-    process.setArguments(arguments);
-    process.setWorkingDirectory(GameLibrary::startFolder(command));
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     if (GameLibrary::isDirect(command)) {
         // A game ReDash360 starts itself gets the marker, so the Guide knows
         // it's a game: it pauses it, and Xbox Home quits it (see isGame())
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert(GameVariable, "1");
-        process.setProcessEnvironment(environment);
     }
+    // The graphics card and MangoHud chosen on its details page (not Steam's
+    // games or Heroic's: those are in their launchers' own settings)
+    QString start = program;
+    GameOptions::apply(command, start, arguments, environment);
+
+    QProcess process;
+    process.setProgram(start);
+    process.setArguments(arguments);
+    process.setWorkingDirectory(GameLibrary::startFolder(command));
+    process.setProcessEnvironment(environment);
     const bool started = process.startDetached();
     if (!started)
         qWarning("Launcher: could not start \"%s\"", qPrintable(command));
     return started;
 }
+
+// A Steam game whose graphics card or MangoHud changed while Steam was open:
+// Steam only reads a game's launch options when it starts, and writes its
+// own back when it quits, so it's closed first. Once it's gone they go in,
+// and Steam starts again with the game. If it won't close, the game starts
+// as it was.
+void Launcher::restartSteam(const QString &program, const QStringList &arguments, const QString &command)
+{
+#ifdef Q_OS_LINUX
+    emit steamRestarting();
+    QStringList shutdown = arguments;
+    shutdown.removeIf([](const QString &argument) { return argument.startsWith("steam://"); });
+    QProcess::startDetached(program, shutdown << "-shutdown");
+    qInfo("Launcher: closing Steam, so it starts with the game's new launch options");
+
+    auto *wait = new QTimer(this);
+    const QDeadlineTimer giveUp(30000);         // 30 seconds
+    wait->setInterval(500);
+    connect(wait, &QTimer::timeout, this, [this, wait, giveUp, program, arguments, command] {
+        const bool running = steamRunning();
+        if (running && !giveUp.hasExpired())
+            return;
+        wait->stop();
+        wait->deleteLater();
+        if (!running) {
+            run(command);                       // Steam's closed: in they go, and it starts with the game
+        } else {
+            qWarning("Launcher: Steam didn't close, so the game starts with its old launch options");
+            QProcess::startDetached(program, arguments);
+        }
+    });
+    wait->start();
+#else
+    Q_UNUSED(program) Q_UNUSED(arguments) Q_UNUSED(command)
+#endif
+}
+
 
 bool Launcher::play(const QString &name, const QString &command)
 {

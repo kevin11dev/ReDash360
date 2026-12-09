@@ -49,6 +49,15 @@ Window {
         }
     }
 
+    // A Steam game's graphics card or MangoHud is going into Steam, which
+    // restarts for it first (Launcher.restartSteam()): that takes a moment
+    Connections {
+        target: Launcher
+        function onSteamRestarting() {
+            Notifications.show({ title: "Restarting Steam", text: "For the game's new settings", glyph: "gear" })
+        }
+    }
+
     function showNext() {
         if (waiting.length === 0) {
             busy = false

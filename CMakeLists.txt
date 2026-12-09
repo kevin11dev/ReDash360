@@ -129,6 +129,7 @@ qt_add_qml_module(appReDash360
         src/bluetooth.h src/bluetooth.cpp
         src/virtualpad.h src/virtualpad.cpp
         src/phonecontrollers.h src/phonecontrollers.cpp
+        src/gameoptions.h src/gameoptions.cpp
 )
 
 # The page a phone opens to be a controller (phonecontrollers.cpp serves it)

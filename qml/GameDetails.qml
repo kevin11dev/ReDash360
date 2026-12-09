@@ -3,7 +3,9 @@ import QtQuick
 // Game Details, like the 360's (X on a game in My Games): the game's art
 // behind everything, its name top right, and tabs (overview, details,
 // gallery) that slide across with LB / RB. For Steam games the details and
-// screenshots come from Steam's store page, so they need the internet.
+// screenshots come from Steam's store page, so they need the internet. The
+// overview also has the game's own options: which graphics card it runs on
+// and MangoHud (GameOptions).
 FocusScope {
     id: gameDetails
     visible: false
@@ -23,6 +25,45 @@ FocusScope {
         return match ? match[1] : ""
     }
     readonly property var achievements: Achievements.games.find(g => g.appId === appId) || null
+
+    // Its graphics card and MangoHud: {card, mangohud, steam, waiting} (GameOptions)
+    readonly property var options: {
+        GameOptions.revision                    // look again after a change
+        return game.command ? GameOptions.get(game.command) : ({})
+    }
+    readonly property bool canSetOptions: GameOptions.canSet(game.command || "")
+    readonly property var card: GameOptions.cards.find(c => c.id === options.card) || null
+
+    // "Dedicated" or "Integrated" (or its name, if both are the same kind)
+    function cardWord(chosen) {
+        if (!chosen)
+            return "Automatic"
+        if (GameOptions.cards.filter(c => c.kind === chosen.kind).length > 1)
+            return chosen.name
+        return chosen.kind === "dedicated" ? "Dedicated" : "Integrated"
+    }
+
+    // A on Graphics: the next one round, from the one the game picks to each card
+    function nextCard() {
+        const ids = [""].concat(GameOptions.cards.map(c => c.id))
+        GameOptions.setCard(game.command, ids[(ids.indexOf(options.card || "") + 1) % ids.length])
+    }
+
+    // What the Graphics or MangoHud tile does, under the tiles
+    readonly property string tip: {
+        let words = ""
+        if (graphicsTile.activeFocus)
+            words = card ? "Runs on the " + card.name + "." : "Runs on the graphics card the game picks."
+        else if (mangoTile.activeFocus)
+            words = GameOptions.hasMangoHud ? "Shows the frame rate, temperatures and more over the game."
+                                            : "MangoHud isn't installed. To use it, install mangohud and lib32-mangohud."
+        else if (game.source === "Heroic")
+            words = "Heroic games: choose the graphics card and MangoHud in the game's settings in Heroic."
+        if ((graphicsTile.activeFocus || mangoTile.activeFocus) && options.steam)
+            words += options.waiting ? " Steam restarts when you play it, to use this."
+                                     : " Saved in Steam, as the game's launch options."
+        return words
+    }
 
     property int tab: 0
     readonly property var tabs: ["overview", "details", "gallery"]
@@ -246,35 +287,89 @@ FocusScope {
             width: 1458; height: parent.height
             opacity: gameDetails.tab === 0 ? 1 : 0.5
 
-            DetailTile {
-                id: playTile
-                x: 0; y: 0
-                label: "Play Now"
-                KeyNavigation.right: pinTile
-                KeyNavigation.down: achievementsTile.visible ? achievementsTile : null
-                onActivated: gameDetails.play()
+            // The small tiles, two to a row: only the ones this game has
+            readonly property var tiles: [playTile, pinTile, achievementsTile, graphicsTile, mangoTile]
+                                         .filter(tile => tile.visible)
+
+            // Up, down, left and right among them; right from the right-hand
+            // ones (or a row's only one) goes to the big picture
+            function step(across, down) {
+                const at = tiles.findIndex(tile => tile.activeFocus)
+                if (at < 0)
+                    return
+                let next = null
+                if (across > 0)
+                    next = at % 2 === 0 && at + 1 < tiles.length ? tiles[at + 1] : pictureTile
+                else if (across < 0)
+                    next = at % 2 === 1 ? tiles[at - 1] : null
+                else if (at + 2 * down >= 0 && at + 2 * down < tiles.length)
+                    next = tiles[at + 2 * down]
+                else if (down > 0 && Math.floor(at / 2) < Math.floor((tiles.length - 1) / 2))
+                    next = tiles[tiles.length - 1]      // the row below has just one
+                if (next)
+                    next.forceActiveFocus()
             }
-            DetailTile {
-                id: pinTile
-                x: 229; y: 0
-                label: Pins.isPinned(gameDetails.game.command) ? "Unpin" : "Pin to Home"
-                icon: "pin"
-                KeyNavigation.left: playTile
-                KeyNavigation.right: pictureTile
-                KeyNavigation.down: achievementsTile.visible ? achievementsTile : null
-                onActivated: Pins.toggle({ kind: "game", name: gameDetails.game.name, command: gameDetails.game.command })
+
+            Grid {
+                id: tileGrid
+                columns: 2
+                columnSpacing: 11
+                rowSpacing: 10
+
+                Keys.onLeftPressed: overview.step(-1, 0)
+                Keys.onRightPressed: overview.step(1, 0)
+                Keys.onUpPressed: overview.step(0, -1)
+                Keys.onDownPressed: overview.step(0, 1)
+
+                DetailTile {
+                    id: playTile
+                    label: "Play Now"
+                    onActivated: gameDetails.play()
+                }
+                DetailTile {
+                    id: pinTile
+                    label: Pins.isPinned(gameDetails.game.command) ? "Unpin" : "Pin to Home"
+                    icon: "pin"
+                    onActivated: Pins.toggle({ kind: "game", name: gameDetails.game.name, command: gameDetails.game.command })
+                }
+                DetailTile {
+                    id: achievementsTile
+                    visible: gameDetails.achievements !== null
+                    label: "Achievements"
+                    icon: "star"
+                    note: gameDetails.achievements ? gameDetails.achievements.unlocked + " of "
+                                                     + gameDetails.achievements.total : ""
+                    onActivated: gameDetails.achievementsRequested(gameDetails.appId)
+                }
+                // Which graphics card it runs on, on a PC with two: A goes round them
+                DetailTile {
+                    id: graphicsTile
+                    visible: gameDetails.canSetOptions && GameOptions.cards.length > 1
+                    label: "Graphics"
+                    icon: "chip"
+                    note: gameDetails.cardWord(gameDetails.card)
+                    onActivated: gameDetails.nextCard()
+                }
+                // MangoHud, the overlay with the frame rate: A turns it on or off
+                DetailTile {
+                    id: mangoTile
+                    visible: gameDetails.canSetOptions
+                    label: "MangoHud"
+                    icon: "gauge"
+                    note: !GameOptions.hasMangoHud ? "Not installed" : gameDetails.options.mangohud ? "On" : "Off"
+                    onActivated: if (GameOptions.hasMangoHud)
+                                     GameOptions.setMangoHud(gameDetails.game.command, !gameDetails.options.mangohud)
+                }
             }
-            DetailTile {
-                id: achievementsTile
-                x: 0; y: 153
-                visible: gameDetails.achievements !== null
-                label: "Achievements"
-                icon: "star"
-                note: gameDetails.achievements ? gameDetails.achievements.unlocked + " of "
-                                                 + gameDetails.achievements.total : ""
-                KeyNavigation.up: playTile
-                KeyNavigation.right: pictureTile
-                onActivated: gameDetails.achievementsRequested(gameDetails.appId)
+
+            Text {
+                y: tileGrid.height + 26
+                width: 447
+                text: gameDetails.tip
+                color: "white"
+                font.pixelSize: 26
+                lineHeight: 1.1
+                wrapMode: Text.WordWrap
             }
 
             // The big picture: a screenshot (or the game's art); opens the gallery
@@ -544,10 +639,14 @@ FocusScope {
         }
         Text {
             x: 14; y: 10
+            width: parent.width - 70                // clear of the icon
             visible: tile.note !== ""
             text: tile.note
             color: "white"
             font.pixelSize: 26
+            fontSizeMode: Text.HorizontalFit        // "Not installed" fits
+            minimumPixelSize: 21
+            elide: Text.ElideRight
         }
         Text {
             x: 14

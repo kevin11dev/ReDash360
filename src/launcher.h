@@ -76,10 +76,13 @@ signals:
     void gameChanged();
     void recentsChanged();
     void desktopRequested();
+    // A Steam game's options are going into Steam, which has to restart for them (GameOptions)
+    void steamRestarting();
 
 private:
     void addRecent(const QString &kind, const QString &name, const QString &command, const QString &icon);
     void saveRecents();
+    void restartSteam(const QString &program, const QStringList &arguments, const QString &command);
 
     QString m_lastName;
     QString m_lastCommand;

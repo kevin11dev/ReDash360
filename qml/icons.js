@@ -218,6 +218,21 @@ var shapes = {
               "M8.5,13 H6 Q2,13 2,18 V34 Q2,39 6.5,39 Q8.5,39 8.5,36 Z" +
               "M39.5,13 H42 Q46,13 46,18 V34 Q46,39 41.5,39 Q39.5,39 39.5,36 Z"
     },
+    // Graphics card, from the side: the board with its two fans, the bracket
+    // at the end and the pins along the bottom
+    chip: {
+        fill: "M18,23 A2,2 0 1,0 22,23 A2,2 0 1,0 18,23 Z M32,23 A2,2 0 1,0 36,23 A2,2 0 1,0 32,23 Z",
+        line: "M6,9 V39 M10,12 H44 V34 H10 Z M16,39 H32" +
+              "M26.5,23 A6.5,6.5 0 1,0 13.5,23 A6.5,6.5 0 1,0 26.5,23" +
+              "M40.5,23 A6.5,6.5 0 1,0 27.5,23 A6.5,6.5 0 1,0 40.5,23",
+        width: 3
+    },
+    // A gauge, for MangoHud's frame rate and the rest: its dial and needle
+    gauge: {
+        fill: "M20.5,27 A3.5,3.5 0 1,0 27.5,27 A3.5,3.5 0 1,0 20.5,27 Z",
+        line: "M9,36 A17,17 0 1,1 39,36 M24,27 L32,17",
+        width: 4
+    },
     // Headphones: the band over the top, and the two ear cups
     headset: {
         fill: "M6,26 H15 V41 H11 Q6,41 6,36 Z M33,26 H42 V36 Q42,41 37,41 H33 Z",
