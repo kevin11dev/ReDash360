@@ -5,8 +5,9 @@ import QtQuick.Shapes
 // One notification, the way the 360 showed them: a round orb pops up, a bar
 // slides out of it to the right, and two lines of text fade in. A few
 // seconds later it folds back up. It's empty until show() fills it, so any
-// kind of notification can use it. Laid out for a 1920x1080 screen; scale
-// it for others.
+// kind of notification can use it. As wide as its words need, so there's
+// no empty space either side of them. Laid out for a 1920x1080 screen;
+// scale it for others.
 //
 //   Notification { id: toast; onFinished: ... }
 //   toast.show({ title: "Achievement unlocked", text: "First Steps", icon: "https://..." })
@@ -22,7 +23,12 @@ import QtQuick.Shapes
 Item {
     id: toast
 
-    width: 664
+    // As wide as the longer line needs, between these; a longer line is cut short
+    readonly property int minWidth: 420
+    readonly property int maxWidth: 740
+    readonly property int wordsLeft: 116        // where the words start, just right of the orb
+    readonly property int wordsRight: 34        // how far they stop short of the bar's end
+    width: Math.ceil(Math.max(minWidth, Math.min(maxWidth, wordsLeft + words.natural + wordsRight)))
     height: 98
 
     // How long it stays up, in milliseconds
@@ -71,14 +77,19 @@ Item {
     // The two lines, centred in the bar right of the orb. Just a title: in the middle
     Item {
         id: words
-        x: 100
-        width: toast.width - x - 34
+        x: toast.wordsLeft
+        width: toast.width - x - toast.wordsRight
         height: toast.height
         opacity: 0
 
         readonly property bool twoLines: (toast.note.text || "") !== "" || toast.points > 0
 
+        // How wide the longer line is, before anything is cut short
+        readonly property real natural: Math.max(heading.implicitWidth,
+            twoLines ? (toast.points > 0 ? score.implicitWidth + markBox.width : 0) + rest.implicitWidth : 0)
+
         Text {
+            id: heading
             width: parent.width
             height: 40
             y: (words.twoLines ? 28 : 47) - height / 2
@@ -106,6 +117,7 @@ Item {
                 font.pixelSize: 33
             }
             Item {                              // the score's mark, right after the number
+                id: markBox
                 width: mark.width + 3
                 height: parent.height
                 visible: toast.points > 0
@@ -119,8 +131,9 @@ Item {
                 }
             }
             Text {
+                id: rest
                 height: parent.height
-                width: Math.min(implicitWidth, words.width - (toast.points > 0 ? score.width + mark.width + 3 : 0))
+                width: Math.min(implicitWidth, words.width - (toast.points > 0 ? score.width + markBox.width : 0))
                 verticalAlignment: Text.AlignVCenter
                 text: (toast.points > 0 ? " - " : "") + (toast.note.text || "")
                 color: "white"
