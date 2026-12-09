@@ -50,7 +50,7 @@ Item {
         height: toast.height
         radius: height / 2
         opacity: 0
-        border.color: "#9A9EA1"
+        border.color: "#5B5F61"                 // a darker grey edge, like the 360's
         border.width: 3
         gradient: Gradient {
             GradientStop { position: 0; color: "#F2343535" }
@@ -63,7 +63,7 @@ Item {
             anchors.margins: 3
             radius: height / 2
             color: "transparent"
-            border.color: "#26FFFFFF"
+            border.color: "#14FFFFFF"
             border.width: 1
         }
     }
@@ -154,7 +154,7 @@ Item {
                 anchors.fill: parent
                 radius: width / 2
                 color: "transparent"
-                border.color: "#9A9EA1"
+                border.color: "#5B5F61"
                 border.width: 3
             }
             Shape {
