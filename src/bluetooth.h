@@ -48,6 +48,10 @@ class Bluetooth : public QObject
     // The device being paired or connected right now ("" when none)
     Q_PROPERTY(QString busy READ busy NOTIFY changed)
 
+    // Bluetooth headphones or a speaker are connected (the dashboard's sounds
+    // keep them awake, or they'd miss the start of every sound)
+    Q_PROPERTY(bool audioConnected READ audioConnected NOTIFY changed)
+
 public:
     // busAddress: "" for the system bus, another one for testing. pactl:
     // PipeWire and PulseAudio both answer it
