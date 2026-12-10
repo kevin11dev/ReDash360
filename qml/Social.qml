@@ -203,7 +203,7 @@ TilePage {
         verticalAlignment: Image.AlignBottom
         smooth: implicitWidth * 2 > width
         asynchronous: true
-        playing: visible
+        playing: visible && Qt.application.state === Qt.ApplicationActive
     }
 
     TileIcon{

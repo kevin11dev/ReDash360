@@ -6,6 +6,10 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QRandomGenerator>
 #include <QDeadlineTimer>
 #include <QFile>
 #include <QSaveFile>
@@ -36,7 +40,9 @@ bool startedAsGame(qint64 pid)
     QFile environment(QString("/proc/%1/environ").arg(pid));
     if (!environment.open(QIODevice::ReadOnly))
         return false;
-    return environment.readAll().split('\0').contains(QByteArray(GameVariable) + "=1");
+    // NAME=value entries, each ending in \0: look for the whole entry
+    static const QByteArray marker = QByteArray(1, '\0') + GameVariable + "=1" + '\0';
+    return (QByteArray(1, '\0') + environment.readAll()).contains(marker);
 }
 
 // Was this program started by a game launcher? Steam starts every game through
@@ -67,6 +73,32 @@ bool isGame(qint64 pid)
         current = line.mid(close + 2).section(' ', 1, 1).toLongLong();
     }
     return false;
+}
+
+// Is this program one Launcher::gameRunning() counts as a game?
+bool runsAGame(qint64 pid)
+{
+    const QString folder = QString("/proc/%1/").arg(pid);
+
+    // Its name (up to 15 letters). Steam starts every game under its
+    // "reaper"; Faugus starts games with umu-run, and so do Heroic and
+    // Lutris with Proton.
+    QFile comm(folder + "comm");
+    if (!comm.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray name = comm.readAll().trimmed();
+    if (name == "reaper" || name == "umu-run")
+        return true;
+
+    // A Windows game in Wine or Proton goes by its Windows path
+    // ("C:\Games\Game.exe"), the first thing in its command line
+    QFile commandLine(folder + "cmdline");
+    if (commandLine.open(QIODevice::ReadOnly)
+        && commandLine.read(4096).split('\0').value(0).toLower().endsWith(".exe"))
+        return true;
+
+    // A ROM's emulator or a Game Folders game: ReDash360 marked it
+    return startedAsGame(pid);
 }
 
 #ifdef Q_OS_UNIX
@@ -535,36 +567,53 @@ bool Launcher::isGameProcess(qint64 pid)
 bool Launcher::gameRunning()
 {
 #ifdef Q_OS_LINUX
+    // This runs once a second while something else is in front, so it
+    // doesn't read every program's files every time. A program is looked at
+    // every time for its first 30 seconds (it can still turn into a game:
+    // Wine names a game's program after its .exe once it's started), then
+    // only every 15 to 30 seconds, as it rarely changes after that. The
+    // game it found last time is looked at first, so while you play it
+    // reads 3 files.
+    constexpr qint64 NewMs = 30000;
+    constexpr qint64 AgainMs = 15000;
+    struct Seen { qint64 first = 0; qint64 next = 0; quint64 pass = 0; };
+    static QHash<qint64, Seen> seen;
+    static QElapsedTimer clock;
+    static qint64 lastGame = 0;
+    static quint64 pass = 0;
+    if (!clock.isValid())
+        clock.start();
+    const qint64 now = clock.elapsed();
+    ++pass;
+
+    if (lastGame > 0 && runsAGame(lastGame))
+        return true;
+    lastGame = 0;
+
     // Every program running is a folder in /proc, named by its number
     const qint64 self = QCoreApplication::applicationPid();
-    const QDir proc("/proc");
-    for (const QString &entry : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    QDirIterator proc("/proc", QDir::Dirs | QDir::NoDotAndDotDot);
+    while (proc.hasNext()) {
         bool isNumber = false;
-        const qint64 pid = entry.toLongLong(&isNumber);
+        const qint64 pid = proc.nextFileInfo().fileName().toLongLong(&isNumber);
         if (!isNumber || pid == self)
             continue;
-
-        // Its name (up to 15 letters). Steam starts every game under its
-        // "reaper"; Faugus starts games with umu-run, and so do Heroic and
-        // Lutris with Proton.
-        QFile comm(proc.filePath(entry + "/comm"));
-        if (!comm.open(QIODevice::ReadOnly))
+        Seen &program = seen[pid];
+        if (program.pass == 0)
+            program.first = program.next = now;     // new
+        program.pass = pass;
+        if (now < program.next)
             continue;
-        const QByteArray name = comm.readAll().trimmed();
-        if (name == "reaper" || name == "umu-run")
+        if (runsAGame(pid)) {
+            lastGame = pid;
             return true;
-
-        // A Windows game in Wine or Proton goes by its Windows path
-        // ("C:\Games\Game.exe"), the first thing in its command line
-        QFile commandLine(proc.filePath(entry + "/cmdline"));
-        if (commandLine.open(QIODevice::ReadOnly)
-            && commandLine.read(4096).split('\0').value(0).toLower().endsWith(".exe"))
-            return true;
-
-        // A ROM's emulator or a Game Folders game: ReDash360 marked it
-        if (startedAsGame(pid))
-            return true;
+        }
+        // Not all at once: a random moment 15 to 30 seconds from now
+        program.next = now - program.first < NewMs ? now
+                                                   : now + AgainMs + QRandomGenerator::global()->bounded(AgainMs);
     }
+    // Forget the programs that have ended
+    seen.removeIf([](const QHash<qint64, Seen>::iterator it) { return it.value().pass != pass; });
 #endif
     return false;
 }

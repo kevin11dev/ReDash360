@@ -40,7 +40,7 @@ FocusScope {
 
     // The games to show: what Search Games found, or every game, filtered and sorted
     readonly property var games: {
-        GameLibrary.count                       // build the list again after a rescan
+        libraryChanges                          // build the list again after a rescan found something
         if (found)
             return found
         let list = GameLibrary.all()            // already sorted A-Z
@@ -51,6 +51,23 @@ FocusScope {
         if (sort === "Source")
             list.sort((a, b) => a.source.localeCompare(b.source))   // stays A-Z within each source
         return list
+    }
+
+    // Opening it looks for new games in the background (GameLibrary.refresh()),
+    // so they can turn up after it's open: only then is the list built again,
+    // and it stays on the game you're on
+    property int libraryChanges: 0
+    Connections {
+        target: GameLibrary
+        function onCountChanged() {
+            if (shelf.found)
+                return                          // a search's games stay as they are
+            const chosen = shelf.games[list.currentIndex]
+            shelf.libraryChanges++
+            const at = chosen ? shelf.games.findIndex(game => game.command === chosen.command) : -1
+            if (at >= 0)
+                list.currentIndex = at
+        }
     }
 
     // open()                            -> every game, as "My Games"

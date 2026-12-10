@@ -5,6 +5,7 @@
 #include <QSet>
 
 class QNetworkAccessManager;
+class QThread;
 
 // One installed game, from any launcher
 struct Game
@@ -18,6 +19,13 @@ struct Game
     QString system;     // a ROM's console folder ("snes"); empty for other games
     QString folder;
     bool direct = false;    // the command runs the game itself (a ROM's emulator, a Game Folders game), not a launcher
+
+    bool operator==(const Game &other) const
+    {
+        return name == other.name && source == other.source && command == other.command
+               && cover == other.cover && banner == other.banner && hero == other.hero
+               && system == other.system && folder == other.folder && direct == other.direct;
+    }
 };
 
 // Every installed game, as a list model QML can show with a ListView/Repeater
@@ -45,6 +53,7 @@ public:
     };
 
     explicit GameLibrary(QObject *parent = nullptr);
+    ~GameLibrary() override;
 
     int count() const { return m_games.size(); }
 
@@ -66,7 +75,8 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // Scan the disk again (e.g. after installing a game)
+    // Scan the disk again (e.g. after installing a game). In the background:
+    // the list (and count) changes when it's done, and only if something's different
     Q_INVOKABLE void refresh();
 
     // Every game as {name, source, command, cover, banner}, for filtering and sorting in QML
@@ -80,6 +90,12 @@ signals:
     void foldersChanged();
 
 private:
+    // Every launcher and folder, sorted A-Z. Only reads the disk, so it can
+    // run on a thread of its own (refresh())
+    static QList<Game> scanAll(const QStringList &gameFolders, const QStringList &romFolders);
+    // The games a look found, shown if they're different from before
+    void apply(const QList<Game> &games, qint64 ms);
+
     static QList<Game> scanSteam();
     static QList<Game> scanHeroic();
     static QList<Game> scanFaugus();
@@ -90,6 +106,8 @@ private:
     void fetchCoverLists();
 
     QList<Game> m_games;
+    QThread *m_scan = nullptr;                  // a look that's going on
+    bool m_scanAgain = false;                   // asked again while it was going on
     QNetworkAccessManager *m_network = nullptr;
     QSet<QString> m_coverListsTried;            // each once while the dashboard runs
     int m_coverListsPending = 0;

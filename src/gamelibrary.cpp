@@ -16,6 +16,10 @@
 #include <QSet>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QElapsedTimer>
+#include <QThread>
+
+#include <memory>
 
 namespace {
 
@@ -180,7 +184,18 @@ QSet<QString> &directCommands()
 GameLibrary::GameLibrary(QObject *parent)
     : QAbstractListModel(parent)
 {
-    refresh();
+    // The first look straight away, so Home has the games from the start
+    QElapsedTimer took;
+    took.start();
+    apply(scanAll(savedFolders("games"), savedFolders("roms")), took.elapsed());
+}
+
+GameLibrary::~GameLibrary()
+{
+    if (m_scan) {
+        m_scan->wait();                         // it only reads, so it's let finish
+        delete m_scan;
+    }
 }
 
 int GameLibrary::rowCount(const QModelIndex &parent) const
@@ -233,18 +248,58 @@ QVariantMap GameLibrary::find(const QString &command) const
     return {};
 }
 
+// Looking again takes a moment with a big library (every launcher's list,
+// every ROM folder), so it's done on a thread of its own: My Games opens
+// straight away with the games it had, and changes only if the look finds
+// something different. Asked again while it looks, it looks once more after.
 void GameLibrary::refresh()
+{
+    if (m_scan) {
+        m_scanAgain = true;
+        return;
+    }
+    const QStringList gameFolders = savedFolders("games");     // the settings, read here
+    const QStringList romFolders = savedFolders("roms");
+    struct Found { QList<Game> games; qint64 ms = 0; };
+    auto found = std::make_shared<Found>();
+    m_scan = QThread::create([found, gameFolders, romFolders] {
+        QElapsedTimer took;
+        took.start();
+        found->games = scanAll(gameFolders, romFolders);
+        found->ms = took.elapsed();
+    });
+    connect(m_scan, &QThread::finished, this, [this, found] {
+        m_scan->deleteLater();
+        m_scan = nullptr;
+        apply(found->games, found->ms);
+        if (m_scanAgain) {
+            m_scanAgain = false;
+            refresh();
+        }
+    });
+    m_scan->start(QThread::LowPriority);
+}
+
+QList<Game> GameLibrary::scanAll(const QStringList &gameFolders, const QStringList &romFolders)
 {
     QList<Game> games = scanSteam();
     games += scanHeroic();
     games += scanFaugus();
     games += scanRecompLauncher();
-    games += scanFolders(savedFolders("games"));
-    games += scanRoms(savedFolders("roms"));
+    games += scanFolders(gameFolders);
+    games += scanRoms(romFolders);
 
     std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) {
         return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
     });
+    return games;
+}
+
+void GameLibrary::apply(const QList<Game> &games, qint64 ms)
+{
+    if (games == m_games)
+        return;                                 // nothing new: nothing on screen is built again
+    qInfo("Games: %lld (looked in %lld ms)", qint64(games.size()), ms);
 
     startFolders().clear();
     directCommands().clear();
@@ -417,7 +472,8 @@ QList<Game> GameLibrary::scanSteam()
     };
 
     QList<Game> games;
-    QStringList seenIds;
+    QSet<QString> seenIds;
+    QSet<QString> seenLibraries;                // ~/.steam/steam is a link to the first: each is read once
 
     for (const QString &root : roots) {
         if (!QDir(root + "/steamapps").exists())
@@ -432,6 +488,10 @@ QList<Game> GameLibrary::scanSteam()
 
         for (const QString &library : std::as_const(libraries)) {
             QDir steamapps(library + "/steamapps");
+            const QString real = steamapps.canonicalPath();
+            if (real.isEmpty() || seenLibraries.contains(real))
+                continue;
+            seenLibraries << real;
             const QStringList manifests = steamapps.entryList({ "appmanifest_*.acf" }, QDir::Files);
 
             for (const QString &manifest : manifests) {
@@ -447,36 +507,28 @@ QList<Game> GameLibrary::scanSteam()
                 game.source = "Steam";
                 game.command = "steam steam://rungameid/" + id;
 
-                // Steam's own cached box art (tall 600x900 cover), if it has one...
+                // Steam's own cached pictures, in the game's folder or a
+                // folder inside it: one look finds all three
+                QString cover, header, hero;
                 QDirIterator art(root + "/appcache/librarycache/" + id,
-                                 { "library_600x900*.jpg" }, QDir::Files,
+                                 { "library_600x900*.jpg", "header.jpg", "library_hero.jpg" }, QDir::Files,
                                  QDirIterator::Subdirectories);
-                if (art.hasNext())
-                    game.cover = QUrl::fromLocalFile(art.next()).toString();
-                else    // ...otherwise download it from Steam's image server
-                    game.cover = "https://cdn.cloudflare.steamstatic.com/steam/apps/"
-                                 + id + "/library_600x900.jpg";
+                while (art.hasNext()) {
+                    const QString file = art.next();
+                    QString &kind = art.fileName() == "header.jpg" ? header
+                                    : art.fileName() == "library_hero.jpg" ? hero : cover;
+                    if (kind.isEmpty())
+                        kind = file;
+                }
+                const QString cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps/" + id;
 
-                // Wide store banner (header.jpg) for wide tiles, cached or from Steam
-                QDirIterator header(root + "/appcache/librarycache/" + id,
-                                    { "header.jpg" }, QDir::Files,
-                                    QDirIterator::Subdirectories);
-                if (header.hasNext())
-                    game.banner = QUrl::fromLocalFile(header.next()).toString();
-                else
-                    game.banner = "https://cdn.cloudflare.steamstatic.com/steam/apps/"
-                                  + id + "/header.jpg";
-
+                // The tall 600x900 cover, cached or from Steam's image server
+                game.cover = cover.isEmpty() ? cdn + "/library_600x900.jpg" : QUrl::fromLocalFile(cover).toString();
+                // Wide store banner (header.jpg) for wide tiles
+                game.banner = header.isEmpty() ? cdn + "/header.jpg" : QUrl::fromLocalFile(header).toString();
                 // Hero art: the wide picture at the top of the game's library
                 // page, without the logo. Fits the Open Tray tile best.
-                QDirIterator hero(root + "/appcache/librarycache/" + id,
-                                  { "library_hero.jpg" }, QDir::Files,
-                                  QDirIterator::Subdirectories);
-                if (hero.hasNext())
-                    game.hero = QUrl::fromLocalFile(hero.next()).toString();
-                else
-                    game.hero = "https://cdn.cloudflare.steamstatic.com/steam/apps/"
-                                + id + "/library_hero.jpg";
+                game.hero = hero.isEmpty() ? cdn + "/library_hero.jpg" : QUrl::fromLocalFile(hero).toString();
 
                 games << game;
             }

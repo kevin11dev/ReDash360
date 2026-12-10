@@ -22,5 +22,6 @@ Rectangle{
         fillMode: Image.PreserveAspectCrop
         smooth: implicitWidth * 2 > width
         asynchronous: true
+        playing: visible && Qt.application.state === Qt.ApplicationActive  // not behind a game
     }
 }
