@@ -324,7 +324,6 @@ void Launcher::restartSteam(const QString &program, const QStringList &arguments
 #endif
 }
 
-
 bool Launcher::play(const QString &name, const QString &command)
 {
     if (!run(command))
