@@ -414,7 +414,7 @@ FocusScope {
                 source: visible ? UserProfile.avatar : ""
                 fillMode: Image.PreserveAspectFit
                 smooth: implicitWidth * 2 > width
-                playing: visible && Qt.application.state === Qt.ApplicationActive && Qt.application.state === Qt.ApplicationActive
+                playing: visible && Qt.application.state === Qt.ApplicationActive
             }
             TileIcon {
                 anchors.centerIn: parent
@@ -693,7 +693,7 @@ FocusScope {
                     fillMode: Image.PreserveAspectFit
                     smooth: implicitWidth * 2 > width
                     asynchronous: true
-                    playing: visible && Qt.application.state === Qt.ApplicationActive && Qt.application.state === Qt.ApplicationActive
+                    playing: visible && Qt.application.state === Qt.ApplicationActive
                 }
 
                 MouseArea {
