@@ -10,6 +10,11 @@ QtObject {
     property string folder
     property real volume: 1
 
+    // Bluetooth headphones go to sleep a few seconds after the last sound,
+    // and take longer to wake up than a click lasts, so they'd miss every
+    // one. While this is on, a silent loop keeps them listening
+    property bool keepAwake: false
+
     property var players: ({})
 
     function play(name) {
@@ -18,13 +23,15 @@ QtObject {
             player.play()
     }
 
+    property FolderListModel wavs: FolderListModel {
+        folder: bank.folder
+        nameFilters: ["*.wav"]
+        showDirs: false
+        caseSensitive: false
+    }
+
     property Instantiator files: Instantiator {
-        model: FolderListModel {
-            folder: bank.folder
-            nameFilters: ["*.wav"]
-            showDirs: false
-            caseSensitive: false
-        }
+        model: bank.wavs
 
         delegate: SoundEffect {
             required property string fileBaseName
@@ -35,5 +42,16 @@ QtObject {
 
         onObjectAdded: (index, player) => bank.players[player.fileBaseName.toLowerCase()] = player
         onObjectRemoved: (index, player) => delete bank.players[player.fileBaseName.toLowerCase()]
+    }
+
+    // The silent loop: any of the sounds, muted (it plays nothing, but the
+    // headphones hear something's playing)
+    property SoundEffect awake: SoundEffect {
+        source: bank.wavs.count > 0 ? bank.wavs.get(0, "fileUrl") : ""
+        loops: SoundEffect.Infinite
+        muted: true
+
+        readonly property bool wanted: bank.keepAwake && status === SoundEffect.Ready
+        onWantedChanged: wanted ? play() : stop()
     }
 }

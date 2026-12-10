@@ -60,6 +60,7 @@ public:
     bool scanning() const { return m_scanning; }
     QVariantList devices() const { return m_list; }
     QString busy() const;
+    bool audioConnected() const;
 
     Q_INVOKABLE void setPowered(bool on);
 

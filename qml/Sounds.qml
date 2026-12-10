@@ -19,6 +19,12 @@ QtObject {
     // Preferences > Sound Effects Volume, squared so each step sounds about as big
     readonly property real volume: Math.pow(Preferences.soundVolume / 100, 2)
 
+    // Bluetooth headphones or a speaker connected, and you're on the dashboard
+    // (or the Guide): keep them awake so they don't miss the start of each
+    // sound. In a game, its own sound does that
+    readonly property bool keepAwake: Preferences.soundEffects && Bluetooth.audioConnected
+                                      && Qt.application.state === Qt.ApplicationActive
+
     // How many sounds have played; lets a sound played on purpose (like the
     // Guide closing) win over the automatic one for the same key press
     property int played: 0
@@ -42,7 +48,8 @@ QtObject {
         const component = Qt.createComponent("SoundBank.qml")
         if (component.status === Component.Ready)
             bank = component.createObject(sounds, { folder: Qt.binding(() => sounds.folder),
-                                                    volume: Qt.binding(() => sounds.volume) })
+                                              volume: Qt.binding(() => sounds.volume),
+                                              keepAwake: Qt.binding(() => sounds.keepAwake) })
         else
             console.warn("Sounds off, Qt Multimedia is missing:", component.errorString())
     }

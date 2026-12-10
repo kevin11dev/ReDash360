@@ -183,6 +183,13 @@ QString Bluetooth::busy() const
     return m_devices.value(m_busy).value("Address").toString();
 }
 
+bool Bluetooth::audioConnected() const
+{
+    return std::any_of(m_devices.cbegin(), m_devices.cend(), [](const QVariantMap &device) {
+        return device.value("Connected").toBool() && isAudio(device);
+    });
+}
+
 // Everything BlueZ knows, in one go: the adapter and every device
 void Bluetooth::load()
 {
