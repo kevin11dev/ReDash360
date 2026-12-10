@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -495,6 +496,85 @@ QStringList wordsFor(const Choice &choice)
     return words;
 }
 
+// ---- Flatpaks -------------------------------------------------------------------
+// A game in a Flatpak (Faugus's Flatpak, an emulator's) runs in its sandbox,
+// where the MangoHud installed with pacman can't reach. It needs MangoHud's
+// Flatpak version, org.freedesktop.Platform.VulkanLayer.MangoHud, in the
+// version that goes with the Flatpak's runtime (26.08 for one on GNOME 51).
+
+// The app in "flatpak run [options] <app> ...": the first word after run
+// that isn't an option. "" if it isn't a Flatpak
+QString flatpakApp(const QString &program, const QStringList &arguments)
+{
+    if (QFileInfo(program).fileName() != "flatpak")
+        return {};
+    const qsizetype run = arguments.indexOf("run");
+    for (qsizetype i = run + 1; run >= 0 && i < arguments.size(); ++i) {
+        if (!arguments.at(i).startsWith('-'))
+            return arguments.at(i);
+    }
+    return {};
+}
+
+QString flatpakApp(const QString &command)
+{
+    QStringList arguments = QProcess::splitCommand(command);
+    const QString program = arguments.isEmpty() ? QString() : arguments.takeFirst();
+    return flatpakApp(program, arguments);
+}
+
+// A value from a Flatpak's metadata file: [Group], then name=value lines
+QString metadataValue(const QString &path, const QString &group, const QString &name)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    bool inGroup = false;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (line.startsWith('['))
+            inGroup = line == '[' + group + ']';
+        else if (inGroup && line.section('=', 0, 0).trimmed() == name)
+            return line.section('=', 1).trimmed();
+    }
+    return {};
+}
+
+// Is MangoHud's Flatpak version installed, in the version this app's runtime
+// takes? Flatpak installs either for you or for the whole PC: both are looked
+// in. If the version can't be worked out, any version will do.
+bool flatpakHasMangoHud(const QString &app)
+{
+    const QStringList installs = { QDir::homePath() + "/.local/share/flatpak", "/var/lib/flatpak" };
+    QString runtime;                            // "org.gnome.Platform/x86_64/51"
+    for (const QString &install : installs) {
+        if (runtime.isEmpty())
+            runtime = metadataValue(install + "/app/" + app + "/current/active/metadata", "Application", "runtime");
+    }
+    QString version;                            // "26.08"
+    for (const QString &install : installs) {
+        if (!runtime.isEmpty() && version.isEmpty())
+            version = metadataValue(install + "/runtime/" + runtime + "/active/metadata",
+                                    "Extension org.freedesktop.Platform.VulkanLayer", "version");
+    }
+    const QString arch = runtime.section('/', 1, 1).isEmpty() ? QString("x86_64") : runtime.section('/', 1, 1);
+    for (const QString &install : installs) {
+        const QDir mangohud(install + "/runtime/org.freedesktop.Platform.VulkanLayer.MangoHud/" + arch);
+        if (version.isEmpty() ? !mangohud.entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty()
+                              : QFileInfo::exists(mangohud.filePath(version + "/active")))
+            return true;
+    }
+    return false;
+}
+
+// Can MangoHud show over this game? With MangoHud's own program, or for a
+// Flatpak, with its Flatpak version
+bool mangoHudReady(const QString &command)
+{
+    const QString app = flatpakApp(command);
+    return app.isEmpty() ? !QStandardPaths::findExecutable("mangohud").isEmpty() : flatpakHasMangoHud(app);
+}
+
 } // namespace
 
 GameOptions::GameOptions(QObject *parent)
@@ -527,7 +607,8 @@ QVariantMap GameOptions::get(const QString &command) const
 {
     const QString appId = steamAppId(command);
     const QJsonObject saved = storedGames().value(command).toObject();
-    QVariantMap options{ { "steam", !appId.isEmpty() }, { "waiting", false } };
+    QVariantMap options{ { "steam", !appId.isEmpty() }, { "waiting", false },
+                        { "flatpak", !flatpakApp(command).isEmpty() }, { "mangohudReady", mangoHudReady(command) } };
 
     // A Steam game's are its launch options in Steam, unless new ones are waiting to go in
     if (!appId.isEmpty() && saved.isEmpty()) {
@@ -588,11 +669,15 @@ void GameOptions::apply(const QString &command, QString &program, QStringList &a
     const bool mangohud = saved.value("mangohud").toBool();
 
     // A Flatpak only gets what's handed in with --env, and MangoHud from its
-    // Flatpak extension (MangoHud's own program can't reach in there)
+    // Flatpak version (MangoHud's own program can't reach in there)
     if (QFileInfo(program).fileName() == "flatpak") {
         const qsizetype run = arguments.indexOf("run");
         if (run < 0)
             return;
+        const QString app = flatpakApp(program, arguments);
+        if (mangohud && !flatpakHasMangoHud(app))
+            qWarning("Game options: %s is a Flatpak, so MangoHud needs its Flatpak version,"
+                     " org.freedesktop.Platform.VulkanLayer.MangoHud, which isn't installed", qPrintable(app));
         QStringList extra;
         for (const QString &variable : variables)
             extra << "--env=" + variable;

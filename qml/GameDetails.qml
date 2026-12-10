@@ -55,8 +55,10 @@ FocusScope {
         if (graphicsTile.activeFocus)
             words = card ? "Runs on the " + card.name + "." : "Runs on the graphics card the game picks."
         else if (mangoTile.activeFocus)
-            words = GameOptions.hasMangoHud ? "Shows the frame rate, temperatures and more over the game."
-                                            : "MangoHud isn't installed. To use it, install mangohud and lib32-mangohud."
+            words = options.mangohudReady ? "Shows the frame rate, temperatures and more over the game."
+                  : options.flatpak ? (game.source === "Faugus" ? "Faugus is" : "This game is")
+                                      + " a Flatpak, so it needs MangoHud's Flatpak version too."
+                  : "MangoHud isn't installed. To use it, install mangohud and lib32-mangohud."
         else if (game.source === "Heroic")
             words = "Heroic games: choose the graphics card and MangoHud in the game's settings in Heroic."
         if ((graphicsTile.activeFocus || mangoTile.activeFocus) && options.steam)
@@ -356,8 +358,8 @@ FocusScope {
                     visible: gameDetails.canSetOptions
                     label: "MangoHud"
                     icon: "gauge"
-                    note: !GameOptions.hasMangoHud ? "Not installed" : gameDetails.options.mangohud ? "On" : "Off"
-                    onActivated: if (GameOptions.hasMangoHud)
+                    note: !gameDetails.options.mangohudReady ? "Not installed" : gameDetails.options.mangohud ? "On" : "Off"
+                    onActivated: if (gameDetails.options.mangohudReady)
                                      GameOptions.setMangoHud(gameDetails.game.command, !gameDetails.options.mangohud)
                 }
             }
