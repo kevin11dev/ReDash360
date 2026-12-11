@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 
 // My Games: its own screen, like on the 360. The dashboard fades away and
 // the games appear as white cards on the same background. Up goes to the
@@ -20,9 +21,16 @@ FocusScope {
     property string title: "My Games"
     property var found: null
 
-    // What's shown: a source ("Steam", ...) or "All Games", and the order
-    property string filter: "All Games"
-    property string sort: "A-Z"
+    // What's shown: a source ("Steam", ...) or "All Games", and the order.
+    // Kept in ReDash360.conf, so My Games stays the way you left it.
+    property alias filter: chosen.filter
+    property alias sort: chosen.sort
+    Settings {
+        id: chosen
+        category: "myGames"
+        property string filter: "All Games"
+        property string sort: "A-Z"
+    }
 
     readonly property var filters: [
         { label: "All Games", icon: "apps" },

@@ -675,18 +675,6 @@ FocusScope {
         icon: "!"
     }
 
-    // A phone's controller connected or went, anywhere, over games too. This
-    // is also what starts phone controllers when ReDash360 starts, if they're on
-    Connections {
-        target: PhoneControllers
-        function onPhoneConnected(name) {
-            Notifications.show({ title: "Phone controller connected", text: name, glyph: "phonepad" })
-        }
-        function onPhoneDisconnected(name) {
-            Notifications.show({ title: "Phone controller disconnected", text: name, glyph: "phonepad" })
-        }
-    }
-
     // Switched Wi-Fi with Phone as Controller open: the new address
     Timer {
         interval: 5000

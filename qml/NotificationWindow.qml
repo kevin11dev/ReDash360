@@ -49,6 +49,33 @@ Window {
         }
     }
 
+    // Bluetooth headphones, a controller and the rest coming and going, like
+    // the 360 said so: anywhere, over games too (BluetoothScreen.qml's icons)
+    Connections {
+        target: Bluetooth
+        function onConnected(name, kind) { strip.bluetoothNote(name, kind, " connected") }
+        function onDisconnected(name, kind) { strip.bluetoothNote(name, kind, " disconnected") }
+    }
+
+    function bluetoothNote(name, kind, what) {
+        const word = { headset: "Headset", speaker: "Speaker", controller: "Controller", keyboard: "Keyboard",
+                       mouse: "Mouse", phone: "Phone", computer: "Computer" }[kind] || "Bluetooth device"
+        const glyph = { headset: "headset", speaker: "volume", controller: "controller" }[kind] || "bluetooth"
+        Notifications.show({ title: word + what, text: name, glyph: glyph })
+    }
+
+    // A phone's controller connected or went (Settings > Controllers). This is
+    // also what starts phone controllers when ReDash360 starts, if they're on
+    Connections {
+        target: PhoneControllers
+        function onPhoneConnected(name) {
+            Notifications.show({ title: "Phone controller connected", text: name, glyph: "phonepad" })
+        }
+        function onPhoneDisconnected(name) {
+            Notifications.show({ title: "Phone controller disconnected", text: name, glyph: "phonepad" })
+        }
+    }
+
     // A Steam game's graphics card or MangoHud is going into Steam, which
     // restarts for it first (Launcher.restartSteam()): that takes a moment
     Connections {

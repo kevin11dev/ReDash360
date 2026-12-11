@@ -117,24 +117,6 @@ FocusScope {
         }
     }
 
-    // Connected and disconnected, like the 360 said so: anywhere, over games too
-    Connections {
-        target: Bluetooth
-        function onConnected(name, kind) {
-            Notifications.show({ title: bluetoothScreen.kindWord(kind) + " connected", text: name,
-                                 glyph: bluetoothScreen.iconOf(kind) })
-        }
-        function onDisconnected(name, kind) {
-            Notifications.show({ title: bluetoothScreen.kindWord(kind) + " disconnected", text: name,
-                                 glyph: bluetoothScreen.iconOf(kind) })
-        }
-    }
-
-    function kindWord(kind) {
-        return { headset: "Headset", speaker: "Speaker", controller: "Controller", keyboard: "Keyboard",
-                 mouse: "Mouse", phone: "Phone", computer: "Computer" }[kind] || "Bluetooth device"
-    }
-
     function iconOf(kind) {
         return { headset: "headset", speaker: "volume", controller: "controller" }[kind] || "bluetooth"
     }

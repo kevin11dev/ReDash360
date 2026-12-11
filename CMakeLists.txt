@@ -80,6 +80,7 @@ set(qml_files
     qml/NotificationWindow.qml
     qml/Notifications.qml
     qml/BluetoothScreen.qml
+    qml/LazyScreen.qml
 )
 
 # Inside the module each file keeps its plain name (Main.qml, not

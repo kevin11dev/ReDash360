@@ -38,37 +38,37 @@ ApplicationWindow {
                   if(guide.visible){
                         guide.close()
                   } else {
-                        if(profileScreen.visible)
+                        if(profileScreen.shown)
                               profileScreen.close()
-                        if(gameDetails.visible)
+                        if(gameDetails.shown)
                               gameDetails.close()
-                        if(shelf.visible)
+                        if(shelf.shown)
                               shelf.close()
-                        if(appShelf.visible)
+                        if(appShelf.shown)
                               appShelf.close()
-                        if(recentShelf.visible)
+                        if(recentShelf.shown)
                               recentShelf.close()
-                        if(pinShelf.visible)
+                        if(pinShelf.shown)
                               pinShelf.close()
-                        if(networkScreen.visible)
+                        if(networkScreen.shown)
                               networkScreen.close()
-                        if(bluetoothScreen.visible)
+                        if(bluetoothScreen.shown)
                               bluetoothScreen.close()
-                        if(storageScreen.visible)
+                        if(storageScreen.shown)
                               storageScreen.close()
-                        if(controllersScreen.visible)
+                        if(controllersScreen.shown)
                               controllersScreen.close()
-                        if(systemScreen.visible)
+                        if(systemScreen.shown)
                               systemScreen.close()
-                        if(displaySoundScreen.visible)
+                        if(displaySoundScreen.shown)
                               displaySoundScreen.close()
-                        if(preferencesScreen.visible)
+                        if(preferencesScreen.shown)
                               preferencesScreen.close()
-                        if(searchScreen.visible)
+                        if(searchScreen.shown)
                               searchScreen.close()
-                        if(newsScreen.visible)
+                        if(newsScreen.shown)
                               newsScreen.close()
-                        if(addOnsScreen.visible)
+                        if(addOnsScreen.shown)
                               addOnsScreen.close()
                         if(powerMenu.visible)
                               powerMenu.close()
@@ -76,7 +76,7 @@ ApplicationWindow {
                               signOutCard.close()
                         if(getAppCard.visible)
                               getAppCard.close()
-                        if(updateScreen.visible)
+                        if(updateScreen.shown)
                               updateScreen.close()
                         if(updateCard.visible)
                               updateCard.close()
@@ -117,7 +117,7 @@ ApplicationWindow {
 
       readonly property int pageWidth: 1252
       readonly property int pageGap: 160
-      readonly property bool subScreenOpen: shelf.visible || appShelf.visible || recentShelf.visible || pinShelf.visible || profileScreen.visible || gameDetails.visible || networkScreen.visible || bluetoothScreen.visible || storageScreen.visible || controllersScreen.visible || systemScreen.visible || displaySoundScreen.visible || preferencesScreen.visible || searchScreen.visible || newsScreen.visible || addOnsScreen.visible || updateScreen.visible
+      readonly property bool subScreenOpen: shelf.shown || appShelf.shown || recentShelf.shown || pinShelf.shown || profileScreen.shown || gameDetails.shown || networkScreen.shown || bluetoothScreen.shown || storageScreen.shown || controllersScreen.shown || systemScreen.shown || displaySoundScreen.shown || preferencesScreen.shown || searchScreen.shown || newsScreen.shown || addOnsScreen.shown || updateScreen.shown
       readonly property bool cardOpen: powerMenu.visible || signOutCard.visible || getAppCard.visible
                                        || updateCard.visible || restartCard.visible
       readonly property Window guideOverlay: overlay
@@ -239,29 +239,29 @@ ApplicationWindow {
                               target: page.item
                               ignoreUnknownSignals: true
                               function onTabRequested(index) {pages.currentIndex = index}
-                              function onShelfRequested() {shelf.open()}
-                              function onPickGameRequested(callback) {shelf.pick(callback)}
-                              function onAppsRequested() {appShelf.open()}
-                              function onAppListRequested(title, apps) {appShelf.open(title, apps)}
-                              function onPickAppRequested(title, apps, callback) {appShelf.pick(title, apps, callback)}
+                              function onShelfRequested() {shelf.get().open()}
+                              function onPickGameRequested(callback) {shelf.get().pick(callback)}
+                              function onAppsRequested() {appShelf.get().open()}
+                              function onAppListRequested(title, apps) {appShelf.get().open(title, apps)}
+                              function onPickAppRequested(title, apps, callback) {appShelf.get().pick(title, apps, callback)}
                               function onPowerRequested() {powerMenu.open()}
-                              function onRecentsRequested(){recentShelf.open()}
-                              function onPinsRequested(){pinShelf.open()}
-                              function onProfileRequested() {profileScreen.open()}
-                              function onNetworkRequested() {networkScreen.open()}
-                              function onBluetoothRequested() {bluetoothScreen.open()}
-                              function onStorageRequested() {storageScreen.open()}
-                              function onControllersRequested() {controllersScreen.open()}
-                              function onSystemRequested() {systemScreen.open()}
-                              function onDisplaySoundRequested() {displaySoundScreen.open()}
-                              function onPreferencesRequested() {preferencesScreen.open()}
-                              function onSearchRequested() {searchScreen.open()}
-                              function onAppSearchRequested() {searchScreen.open("apps")}
-                              function onGameSearchRequested() {searchScreen.open("games")}
-                              function onAddOnsRequested() {addOnsScreen.open()}
+                              function onRecentsRequested(){recentShelf.get().open()}
+                              function onPinsRequested(){pinShelf.get().open()}
+                              function onProfileRequested() {profileScreen.get().open()}
+                              function onNetworkRequested() {networkScreen.get().open()}
+                              function onBluetoothRequested() {bluetoothScreen.get().open()}
+                              function onStorageRequested() {storageScreen.get().open()}
+                              function onControllersRequested() {controllersScreen.get().open()}
+                              function onSystemRequested() {systemScreen.get().open()}
+                              function onDisplaySoundRequested() {displaySoundScreen.get().open()}
+                              function onPreferencesRequested() {preferencesScreen.get().open()}
+                              function onSearchRequested() {searchScreen.get().open()}
+                              function onAppSearchRequested() {searchScreen.get().open("apps")}
+                              function onGameSearchRequested() {searchScreen.get().open("games")}
+                              function onAddOnsRequested() {addOnsScreen.get().open()}
                               function onInstallRequested(name) {getAppCard.app = name; getAppCard.open()}
                               function onSignOutRequested() {signOutCard.open()}
-                              function onNewsRequested(cards, index) {newsScreen.open(cards, index)}
+                              function onNewsRequested(cards, index) {newsScreen.get().open(cards, index)}
                         }
                   }
             }
@@ -292,94 +292,146 @@ ApplicationWindow {
                   }
             }
 
-            GameShelf{
+            // The screens that open over the tabs. Each one is only made when
+            // it's opened, and let go again once you're back here with nothing
+            // open (LazyScreen.qml): screen.get().open() opens one, screen.shown
+            // says whether it's open, screen.close() closes it
+            LazyScreen{
                   id: shelf
                   anchors.fill: parent
-                  onDetailsRequested: (game) => gameDetails.open(game)
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{
+                        GameShelf{
+                              onDetailsRequested: (game) => gameDetails.get().open(game)
+                        }
+                  }
             }
 
-            GameDetails{
+            LazyScreen{
                   id: gameDetails
                   anchors.fill: parent
-                  onAchievementsRequested: (appId) => profileScreen.openGame(appId)
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{
+                        GameDetails{
+                              onAchievementsRequested: (appId) => profileScreen.get().openGame(appId)
+                        }
+                  }
             }
 
-            AppShelf{
+            LazyScreen{
                   id: appShelf
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  keep: Uninstaller.state === "working"     // so it's unpinned and gone from the list when it's done
+                  sourceComponent: Component{ AppShelf{} }
             }
 
-            ProfileScreen{
+            LazyScreen{
                   id: profileScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ ProfileScreen{} }
             }
 
-            NetworkScreen{
+            LazyScreen{
                   id: networkScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ NetworkScreen{} }
             }
 
-            BluetoothScreen{
+            LazyScreen{
                   id: bluetoothScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ BluetoothScreen{} }
             }
 
-            StorageScreen{
+            LazyScreen{
                   id: storageScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ StorageScreen{} }
             }
 
-            ControllerScreen{
+            LazyScreen{
                   id: controllersScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ ControllerScreen{} }
             }
 
-            SystemScreen{
+            LazyScreen{
                   id: systemScreen
                   anchors.fill: parent
-                  onUpdateRequested: { systemScreen.close(); updateScreen.open(false) }   // one screen at a time
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{
+                        SystemScreen{
+                              onUpdateRequested: { systemScreen.close(); updateScreen.get().open(false) }   // one screen at a time
+                        }
+                  }
             }
 
-            DisplaySoundScreen{
+            LazyScreen{
                   id: displaySoundScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ DisplaySoundScreen{} }
             }
 
-            PreferencesScreen{
+            LazyScreen{
                   id: preferencesScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ PreferencesScreen{} }
             }
 
-            SearchScreen{
+            LazyScreen{
                   id: searchScreen
                   anchors.fill: parent
-                  onAppsFound: (title, apps) => appShelf.open(title, apps)
-                  onGamesFound: (title, games) => shelf.open(title, games)
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{
+                        SearchScreen{
+                              onAppsFound: (title, apps) => appShelf.get().open(title, apps)
+                              onGamesFound: (title, games) => shelf.get().open(title, games)
+                        }
+                  }
             }
 
-            NewsScreen{
+            LazyScreen{
                   id: newsScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ NewsScreen{} }
             }
 
-            AddOnsScreen{
+            LazyScreen{
                   id: addOnsScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  keep: OwnAddOns.state === "working" || Uninstaller.state === "working"   // so it says Installed after
+                  sourceComponent: Component{ AddOnsScreen{} }
             }
 
-            UpdateScreen{
+            LazyScreen{
                   id: updateScreen
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ UpdateScreen{} }
             }
 
-            PinShelf {
+            LazyScreen{
                   id: pinShelf
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ PinShelf{} }
             }
 
-            RecentShelf{
+            LazyScreen{
                   id: recentShelf
                   anchors.fill: parent
+                  idle: !window.subScreenOpen
+                  sourceComponent: Component{ RecentShelf{} }
             }
 
             PowerMenu{
@@ -410,7 +462,7 @@ ApplicationWindow {
                   message: "You need " + app + " for this. Get it, then come back here and it opens."
                   defaultIndex: 0
                   options: [
-                        {label: "Get " + getAppCard.app, run: () => addOnsScreen.getNamed(getAppCard.app)},
+                        {label: "Get " + getAppCard.app, run: () => addOnsScreen.get().getNamed(getAppCard.app)},
                         {label: "Back", run: () => {}}
                   ]
             }
@@ -427,7 +479,7 @@ ApplicationWindow {
                            + (changes.length > 4 ? "\n   and " + (changes.length - 4) + " more" : "")
                   defaultIndex: 0
                   options: [
-                        {label: Updater.canInstall ? "Update Now" : "See What's New", run: () => updateScreen.open(Updater.canInstall)},
+                        {label: Updater.canInstall ? "Update Now" : "See What's New", run: () => updateScreen.get().open(Updater.canInstall)},
                         {label: "Later", run: () => Updater.later()}
                   ]
             }
@@ -472,12 +524,12 @@ ApplicationWindow {
                   gamertag: profile.gamertag
                   gamerpic: profile.gamerpic
                   onTabRequested: (index) => pages.currentIndex = index
-                  onShelfRequested: shelf.open()
+                  onShelfRequested: shelf.get().open()
                   onQuitRequested: powerMenu.open()
-                  onAchievementsRequested: profileScreen.openAchievements()
-                  onRecentsRequested: recentShelf.open()
-                  onProfileRequested: profileScreen.open()
-                  onPreferencesRequested: preferencesScreen.open()
+                  onAchievementsRequested: profileScreen.get().openAchievements()
+                  onRecentsRequested: recentShelf.get().open()
+                  onProfileRequested: profileScreen.get().open()
+                  onPreferencesRequested: preferencesScreen.get().open()
                   onSignOutRequested: signOutCard.open()
             }
 
@@ -518,12 +570,12 @@ ApplicationWindow {
             gamertag: profile.gamertag
             gamerpic: profile.gamerpic
             onTabRequested: (index) => { window.showDashboard(); pages.currentIndex = index }
-            onShelfRequested: { window.showDashboard(); shelf.open() }
+            onShelfRequested: { window.showDashboard(); shelf.get().open() }
             onQuitRequested: Launcher.exitToDesktop()
-            onAchievementsRequested: { window.showDashboard(); profileScreen.openAchievements() }
-            onRecentsRequested: { window.showDashboard(); recentShelf.open() }
-            onProfileRequested: { window.showDashboard(); profileScreen.open() }
-            onPreferencesRequested: { window.showDashboard(); preferencesScreen.open() }
+            onAchievementsRequested: { window.showDashboard(); profileScreen.get().openAchievements() }
+            onRecentsRequested: { window.showDashboard(); recentShelf.get().open() }
+            onProfileRequested: { window.showDashboard(); profileScreen.get().open() }
+            onPreferencesRequested: { window.showDashboard(); preferencesScreen.get().open() }
             onSignOutRequested: { window.showDashboard(); signOutCard.open() }
       }
 }
