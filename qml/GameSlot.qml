@@ -40,16 +40,17 @@ Tile {
         // (and the cover too if the banner fails to load). As the game is now
         // if it's still installed (a cover you chose), else as it was saved.
         property bool bannerFailed: false
-        readonly property var game: {
+        readonly property var installed: {
             GameLibrary.count                   // look again after a change
-            const now = slot.hasGame ? GameLibrary.find(saved.command) : {}
-            return now.command ? now : saved
+            return GameLibrary.find(saved.command)      // {} if it isn't installed
         }
+        readonly property string banner: installed.command ? installed.banner : saved.banner
+        readonly property string cover: installed.command ? installed.cover : saved.cover
         source: !slot.hasGame ? ""
-              : (art.game.banner !== "" && !bannerFailed) ? art.game.banner
-              : art.game.cover
+              : (banner !== "" && !bannerFailed) ? banner
+              : cover
         onStatusChanged: {
-            if (status === Image.Error && source == art.game.banner)
+            if (status === Image.Error && source == banner)
                 bannerFailed = true
         }
         fillMode: Image.PreserveAspectCrop
