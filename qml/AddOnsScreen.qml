@@ -495,7 +495,7 @@ FocusScope {
         property int tried: 0
         onIconsChanged: tried = 0
 
-        color: image.visible && (!screenshot || shot.visible) ? "transparent" : "#009000"
+        color: image.visible && (!screenshot || shot.visible) ? "transparent" : Preferences.tint("#009000")
 
         Image {
             id: shot
@@ -567,7 +567,7 @@ FocusScope {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 89
-            color: row.selected ? "#008E00" : "transparent"
+            color: row.selected ? Preferences.tint("#008E00") : "transparent"
 
             Picture {
                 x: 24

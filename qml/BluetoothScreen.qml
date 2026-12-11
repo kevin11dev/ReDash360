@@ -378,7 +378,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 30

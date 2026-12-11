@@ -160,7 +160,7 @@ FocusScope {
         property int iconSize: 36
 
         clip: true
-        color: "#009000"
+        color: Preferences.tint("#009000")
 
         Image {
             id: image
@@ -187,7 +187,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 89
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Picture {
             x: 24

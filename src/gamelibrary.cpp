@@ -56,18 +56,6 @@ QJsonDocument readJson(const QString &path)
     return QJsonDocument::fromJson(file.readAll());
 }
 
-QVariantMap toMap(const Game &game){
-    return{
-        {"name", game.name},
-        {"source", game.source},
-        {"command", game.command},
-        {"cover", game.cover},
-        {"banner", game.banner},
-        {"hero", game.hero},
-        {"system", game.system}
-    };
-}
-
 // Where Settings > Preferences keeps the extra folders: [library] in ReDash360.conf
 QString folderKey(const QString &kind)
 {
@@ -184,6 +172,14 @@ QSet<QString> &directCommands()
 GameLibrary::GameLibrary(QObject *parent)
     : QAbstractListModel(parent)
 {
+    // The games you've hidden and the covers you chose
+    QSettings settings;
+    const QStringList hidden = settings.value("library/hidden").toStringList();
+    m_hidden = QSet<QString>(hidden.cbegin(), hidden.cend());
+    const QJsonObject covers = QJsonDocument::fromJson(settings.value("library/covers").toString().toUtf8()).object();
+    for (auto it = covers.constBegin(); it != covers.constEnd(); ++it)
+        m_covers.insert(it.key(), it.value().toString());
+
     // The first look straight away, so Home has the games from the start
     QElapsedTimer took;
     took.start();
@@ -213,8 +209,8 @@ QVariant GameLibrary::data(const QModelIndex &index, int role) const
     case NameRole:    return game.name;
     case SourceRole:  return game.source;
     case CommandRole: return game.command;
-    case CoverRole:   return game.cover;
-    case BannerRole:  return game.banner;
+    case CoverRole:   return m_covers.value(game.command, game.cover);
+    case BannerRole:  return m_covers.contains(game.command) ? QString() : game.banner;
     }
     return {};
 }
@@ -229,6 +225,24 @@ QHash<int, QByteArray> GameLibrary::roleNames() const
         { CoverRole, "cover" },
         { BannerRole, "banner" },
         };
+}
+
+// Your cover instead of the game's own, and instead of its banner too, so
+// it's your picture on Home and in Recent as well
+QVariantMap GameLibrary::toMap(const Game &game) const
+{
+    const QString cover = m_covers.value(game.command);
+    return {
+        {"name", game.name},
+        {"source", game.source},
+        {"command", game.command},
+        {"cover", cover.isEmpty() ? game.cover : cover},
+        {"banner", cover.isEmpty() ? game.banner : QString()},
+        {"hero", game.hero},
+        {"system", game.system},
+        {"hidden", m_hidden.contains(game.command)},
+        {"ownCover", !cover.isEmpty()}
+    };
 }
 
 QVariantList GameLibrary::all() const
@@ -246,6 +260,44 @@ QVariantMap GameLibrary::find(const QString &command) const
             return toMap(game);
     }
     return {};
+}
+
+void GameLibrary::setHidden(const QString &command, bool hidden)
+{
+    if (command.isEmpty() || m_hidden.contains(command) == hidden)
+        return;
+    if (hidden)
+        m_hidden.insert(command);
+    else
+        m_hidden.remove(command);
+    tidied();
+}
+
+void GameLibrary::setCover(const QString &command, const QString &file)
+{
+    if (command.isEmpty() || m_covers.value(command) == file)
+        return;
+    if (file.isEmpty())
+        m_covers.remove(command);
+    else
+        m_covers.insert(command, file);
+    tidied();
+}
+
+void GameLibrary::tidied()
+{
+    QStringList hidden(m_hidden.cbegin(), m_hidden.cend());
+    hidden.sort();
+    QJsonObject covers;
+    for (auto it = m_covers.cbegin(); it != m_covers.cend(); ++it)
+        covers.insert(it.key(), it.value());
+    QSettings settings;
+    settings.setValue("library/hidden", hidden);
+    settings.setValue("library/covers", QString::fromUtf8(QJsonDocument(covers).toJson(QJsonDocument::Compact)));
+
+    beginResetModel();
+    endResetModel();
+    emit countChanged();
 }
 
 // Looking again takes a moment with a big library (every launcher's list,

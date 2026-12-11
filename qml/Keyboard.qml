@@ -382,8 +382,8 @@ FocusScope {
         readonly property color ink: focused ? "white" : "#555555"
         signal clicked()
 
-        color: focused ? "#008E00" : active ? "#C4C7CC" : "#EAEAEA"
-        border.color: focused ? "#008E00" : "#CDCDCD"
+        color: focused ? Preferences.tint("#008E00") : active ? "#C4C7CC" : "#EAEAEA"
+        border.color: focused ? Preferences.tint("#008E00") : "#CDCDCD"
         border.width: 1
 
         Text {

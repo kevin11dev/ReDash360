@@ -35,6 +35,8 @@ class GameLibrary : public QAbstractListModel
     QML_ELEMENT
     QML_SINGLETON
 
+    // countChanged also comes when you hide a game or choose its cover, so
+    // everything showing games looks again
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
     // Settings > Preferences: more places to look, each a folder path. Game
@@ -79,11 +81,19 @@ public:
     // the list (and count) changes when it's done, and only if something's different
     Q_INVOKABLE void refresh();
 
-    // Every game as {name, source, command, cover, banner}, for filtering and sorting in QML
+    // Every game as {name, source, command, cover, banner, hero, system,
+    // hidden, ownCover}, for filtering and sorting in QML. Hidden games are
+    // in it too (My Games shows them under Hidden)
     Q_INVOKABLE QVariantList all() const;
 
     // The installed game with this launch command, in the same form; empty if it isn't installed
     Q_INVOKABLE QVariantMap find(const QString &command) const;
+
+    // Game Details: keep a game out of My Games and search (or bring it back),
+    // and show your own picture as its cover ("" = its own art again). Saved
+    // in ReDash360.conf under [library]
+    Q_INVOKABLE void setHidden(const QString &command, bool hidden);
+    Q_INVOKABLE void setCover(const QString &command, const QString &file);
 
 signals:
     void countChanged();
@@ -95,6 +105,10 @@ private:
     static QList<Game> scanAll(const QStringList &gameFolders, const QStringList &romFolders);
     // The games a look found, shown if they're different from before
     void apply(const QList<Game> &games, qint64 ms);
+    // A game for QML, with your cover if you chose one
+    QVariantMap toMap(const Game &game) const;
+    // Something you changed: saved, and shown everywhere
+    void tidied();
 
     static QList<Game> scanSteam();
     static QList<Game> scanHeroic();
@@ -106,6 +120,8 @@ private:
     void fetchCoverLists();
 
     QList<Game> m_games;
+    QSet<QString> m_hidden;                     // commands of the games you've hidden
+    QHash<QString, QString> m_covers;           // command -> your picture for it
     QThread *m_scan = nullptr;                  // a look that's going on
     bool m_scanAgain = false;                   // asked again while it was going on
     QNetworkAccessManager *m_network = nullptr;

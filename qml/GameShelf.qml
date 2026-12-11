@@ -39,7 +39,8 @@ FocusScope {
         { label: "Faugus", icon: "controller" },
         { label: "RecompLauncher", icon: "controller" },
         { label: "Linux", icon: "folder" },
-        { label: "Emulators", icon: "console" }
+        { label: "Emulators", icon: "console" },
+        { label: "Hidden", icon: "eyeOff" }            // the games you've hidden, to bring back
     ]
     readonly property var sorts: [
         { label: "A-Z", icon: "star" },
@@ -51,10 +52,11 @@ FocusScope {
         libraryChanges                          // build the list again after a rescan found something
         if (found)
             return found
-        let list = GameLibrary.all()            // already sorted A-Z
+        // already sorted A-Z; hidden games only under Hidden
+        let list = GameLibrary.all().filter(game => game.hidden === (filter === "Hidden"))
         if (filter === "Emulators")
             list = list.filter(game => game.system)                 // ROMs, from any console
-        else if (filter !== "All Games")
+        else if (filter !== "All Games" && filter !== "Hidden")
             list = list.filter(game => game.source === filter)
         if (sort === "Source")
             list.sort((a, b) => a.source.localeCompare(b.source))   // stays A-Z within each source
@@ -63,18 +65,28 @@ FocusScope {
 
     // Opening it looks for new games in the background (GameLibrary.refresh()),
     // so they can turn up after it's open: only then is the list built again,
-    // and it stays on the game you're on
+    // and it stays on the game you're on (or where it was, if you hid it).
+    // Under Game Details it waits until you're back, so the game you were on
+    // is still there to come back to.
     property int libraryChanges: 0
+    property bool libraryChanged: false
+    function rebuild() {
+        libraryChanged = false
+        const was = list.currentIndex
+        const chosen = games[was]
+        libraryChanges++
+        const at = chosen ? games.findIndex(game => game.command === chosen.command) : -1
+        list.currentIndex = at >= 0 ? at : Math.min(was, games.length - 1)
+    }
     Connections {
         target: GameLibrary
         function onCountChanged() {
             if (shelf.found)
                 return                          // a search's games stay as they are
-            const chosen = shelf.games[list.currentIndex]
-            shelf.libraryChanges++
-            const at = chosen ? shelf.games.findIndex(game => game.command === chosen.command) : -1
-            if (at >= 0)
-                list.currentIndex = at
+            if (list.activeFocus || !shelf.visible)
+                shelf.rebuild()
+            else
+                shelf.libraryChanged = true
         }
     }
 
@@ -179,7 +191,7 @@ FocusScope {
     Text {
         anchors.centerIn: parent
         visible: list.count === 0
-        text: "No Games Found"
+        text: shelf.filter === "Hidden" && !shelf.found ? "No Hidden Games" : "No Games Found"
         color: "white"
         font.pixelSize: 40
         font.weight: Font.Light
@@ -203,6 +215,7 @@ FocusScope {
         preferredHighlightEnd: width - 500
         highlightMoveDuration: 200
 
+        onActiveFocusChanged: if (activeFocus && shelf.libraryChanged) Qt.callLater(shelf.rebuild)
         Keys.onReturnPressed: shelf.activateCurrent()
         Keys.onEnterPressed: shelf.activateCurrent()
         Keys.onUpPressed: if (showMe.visible) showMe.forceActiveFocus()

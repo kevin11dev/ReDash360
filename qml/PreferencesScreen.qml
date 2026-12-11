@@ -15,7 +15,8 @@ FocusScope {
     property string choosing: ""                // "clock", "engine" or "news"
     property var choices: []                    // [{label, detail, value, current}]
 
-    readonly property var rows: ["background", "sounds", "soundVolume", "notifications", "clock", "engine", "news", "startup"]
+    readonly property var rows: ["background", "theme", "sounds", "soundVolume", "notifications", "clock", "engine",
+                                 "news", "dim", "startup"]
                                 .concat(Qt.platform.os === "linux" ? ["mouse"] : [])
                                 .concat(["gameFolders", "romFolders"])
 
@@ -64,9 +65,10 @@ FocusScope {
     }
 
     function label(id) {
-        return { background: "Background", sounds: "Sound Effects", soundVolume: "Sound Effects Volume",
-                 notifications: "Achievement Notifications", clock: "Clock", engine: "Search Engine",
-                 news: "News Site", startup: "Start Automatically",
+        return { background: "Background", theme: "Theme Colour", sounds: "Sound Effects",
+                 soundVolume: "Sound Effects Volume", notifications: "Achievement Notifications",
+                 clock: "Clock", engine: "Search Engine", news: "News Site", dim: "Dim Screen",
+                 startup: "Start Automatically",
                  mouse: "Controller as Mouse", gameFolders: "Game Folders", romFolders: "ROM Folders" }[id] || ""
     }
 
@@ -78,6 +80,10 @@ FocusScope {
         return { "": "Automatic", "12": "12-hour", "24": "24-hour" }[format] || ""
     }
 
+    function dimWords(minutes) {
+        return minutes <= 0 ? "Off" : minutes === 1 ? "1 minute" : minutes + " minutes"
+    }
+
     // "file:///home/kevin/.local/share/ReDash360/backgrounds/Blades%20Blue.jpg" -> "Blades Blue"
     function pictureName(file) {
         return decodeURIComponent(file.split("/").pop()).replace(/\.[^.]*$/, "")
@@ -87,12 +93,14 @@ FocusScope {
     function value(id) {
         switch (id) {
         case "background": return Preferences.background ? pictureName(Preferences.background) : "Default"
+        case "theme": return Preferences.themeColour.name
         case "sounds": return Preferences.soundEffects ? "On" : "Off"
         case "soundVolume": return Preferences.soundVolume + "%"
         case "notifications": return Preferences.achievementNotifications ? "On" : "Off"
         case "clock": return clockWords(Preferences.clock)
         case "engine": return Preferences.searchEngine.name
         case "news": return Preferences.newsSite.name
+        case "dim": return dimWords(Preferences.dimMinutes)
         case "startup": return Autostart.enabled ? "On" : "Off"
         case "mouse": return !Gamepad.mouseEnabled ? "Off" : Gamepad.mousePossible ? "On" : "Restart Needed"
         case "gameFolders": return folderCount(GameLibrary.gameFolders)
@@ -110,6 +118,8 @@ FocusScope {
         return {
             background: "The picture behind the dashboard. Add your own to "
                         + "~/.local/share/ReDash360/backgrounds to choose them here.",
+            theme: "The colour of the tiles, highlights and bars, instead of the 360's green. "
+                   + "You see each one as you move to it.",
             sounds: "The clicks and swooshes as you move around the dashboard.",
             soundVolume: "How loud the dashboard's sounds are, next to everything else. "
                          + "Press left or right to change it.",
@@ -120,6 +130,9 @@ FocusScope {
             clock: "How the time shows in the Guide and on your profile.",
             engine: "Where the search tab sends what you type. The results open in your web browser.",
             news: "Where the News tile on Home gets gaming news, next to the news about your Steam games.",
+            dim: "Darkens the dashboard when nothing has been pressed for a while, like the 360. "
+                 + "Any button brings it back. While this is on, your PC doesn't dim or turn off "
+                 + "the screen by itself while the dashboard is in front. Off lets your PC do that again.",
             startup: "Opens the dashboard as soon as you sign in, so your PC starts like a console. "
                      + "If you move the dashboard to another folder, turn this off and on again.",
             mouse: Gamepad.mouseEnabled && !Gamepad.mousePossible
@@ -154,11 +167,19 @@ FocusScope {
             if (Preferences.achievementNotifications)   // what they look like
                 Notifications.show({ title: "Achievement unlocked", text: "Turned on notifications",
                                      sound: "achievement" })
-        } else if (id === "clock" || id === "engine" || id === "news") {
+        } else if (id === "theme" || id === "clock" || id === "engine" || id === "news" || id === "dim") {
             now = new Date()
             choosing = id
             const chosen = id === "engine" ? Preferences.searchEngine : Preferences.newsSite
-            choices = id === "clock"
+            choices = id === "theme"
+                ? Preferences.themeColours.map(colour => ({
+                      label: colour.name, detail: "", swatch: colour.id,
+                      value: colour.id, current: colour.id === Preferences.themeColour.id }))
+                : id === "dim"
+                ? [0, 2, 5, 10, 15, 30].map(minutes => ({
+                      label: dimWords(minutes), detail: "",
+                      value: minutes, current: minutes === Preferences.dimMinutes }))
+                : id === "clock"
                 ? ["", "12", "24"].map(format => ({
                       label: clockWords(format), detail: Preferences.time(now, format),
                       value: format, current: format === Preferences.clock }))
@@ -182,7 +203,11 @@ FocusScope {
 
     function choose(choice) {
         back()
-        if (choosing === "clock")
+        if (choosing === "theme")
+            Preferences.setThemeColour(choice.value)
+        else if (choosing === "dim")
+            Preferences.setDimMinutes(choice.value)
+        else if (choosing === "clock")
             Preferences.setClock(choice.value)
         else if (choosing === "engine")
             Preferences.setSearchEngine(choice.value)
@@ -355,6 +380,12 @@ FocusScope {
 
                 delegate: ChoiceRow {}
 
+                // Theme Colour: the dashboard in the one you're on
+                onCurrentIndexChanged: if (activeFocus && preferencesScreen.choosing === "theme")
+                                           Preferences.previewColour = preferencesScreen.choices[currentIndex].value
+                onActiveFocusChanged: if (activeFocus && preferencesScreen.choosing === "theme")
+                                          Preferences.previewColour = preferencesScreen.choices[currentIndex].value
+
                 Keys.onReturnPressed: preferencesScreen.choose(preferencesScreen.choices[currentIndex])
                 Keys.onEnterPressed: preferencesScreen.choose(preferencesScreen.choices[currentIndex])
             }
@@ -377,8 +408,9 @@ FocusScope {
             TileIcon {
                 x: 40; y: 40
                 width: 96; height: 96
-                name: ({ background: "picture", sounds: "volume", soundVolume: "volume", notifications: "trophy",
-                        clock: "clock", engine: "globe", news: "list", startup: "power",
+                name: ({ background: "picture", theme: "palette", sounds: "volume", soundVolume: "volume",
+                        notifications: "trophy", clock: "clock", engine: "globe", news: "list", dim: "moon",
+                        startup: "power",
                         mouse: "controller", gameFolders: "folder", romFolders: "folder" })[parent.row] || ""
                 color: "#2E3336"
             }
@@ -424,7 +456,7 @@ FocusScope {
                     Rectangle {
                         width: parent.width * Preferences.soundVolume / 100
                         height: parent.height
-                        color: "#6BD12B"
+                        color: Preferences.tint("#6BD12B")
                         Behavior on width { NumberAnimation { duration: 150 } }
                     }
                 }
@@ -512,7 +544,7 @@ FocusScope {
                     anchors.top: parent.top
                     anchors.margins: 12
                     width: 44; height: 44
-                    color: "#008E00"
+                    color: Preferences.tint("#008E00")
                     visible: tile.file === Preferences.background
                     TileIcon {
                         anchors.centerIn: parent
@@ -606,7 +638,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Text {
             x: 45
@@ -622,12 +654,12 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             width: 120; height: 14
             visible: row.modelData === "soundVolume"
-            color: row.selected ? "#1F5C12" : "#2B3033"
+            color: row.selected ? Preferences.tint("#1F5C12") : "#2B3033"
             opacity: row.usable ? 1 : 0.4
             Rectangle {
                 width: parent.width * Preferences.soundVolume / 100
                 height: parent.height
-                color: row.selected ? "white" : "#6BD12B"
+                color: row.selected ? "white" : Preferences.tint("#6BD12B")
             }
         }
 
@@ -673,7 +705,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 30
@@ -719,7 +751,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 30
@@ -746,6 +778,16 @@ FocusScope {
             text: choice.modelData.detail
             color: choice.selected ? "white" : "#5A6064"
             font.pixelSize: 28
+        }
+        Rectangle {                             // Theme Colour: a square of the colour
+            anchors.right: parent.right
+            anchors.rightMargin: 45
+            anchors.verticalCenter: parent.verticalCenter
+            width: 44; height: 44
+            visible: !!choice.modelData.swatch
+            color: choice.modelData.swatch ? Preferences.tint("#009000", choice.modelData.swatch) : "transparent"
+            border.width: 2
+            border.color: "white"
         }
 
         Column {

@@ -4,7 +4,7 @@ import QtQuick
 Rectangle{
     id: tile
     width: 46; height: 46
-    color: picture.visible ? "transparent" : "#107C10"     // no green showing through a picture
+    color: picture.visible ? "transparent" : Preferences.tint("#107C10")     // no green showing through a picture
 
     Text{
         anchors.centerIn: parent

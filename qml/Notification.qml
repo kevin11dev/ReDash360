@@ -350,7 +350,7 @@ Item {
         property real startAngle
         property bool lit: false
         fillColor: "transparent"
-        strokeColor: lit ? "#7BD83A" : "#74797C"
+        strokeColor: lit ? Preferences.tint("#7BD83A") : "#74797C"
         strokeWidth: 7
         capStyle: ShapePath.FlatCap
         PathAngleArc {

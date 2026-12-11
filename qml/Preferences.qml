@@ -3,7 +3,7 @@ import QtQuick
 import QtCore
 
 // Settings > Preferences: the dashboard's own settings, saved in
-// ReDash360.conf under [preferences] (the background under [theme])
+// ReDash360.conf under [preferences] (the background and colour under [theme])
 QtObject {
     id: preferences
 
@@ -19,12 +19,51 @@ QtObject {
     property bool previewing: false
     property string preview
 
+    // The colour the dashboard's green turns into. Each one turns the green
+    // round to its own hue (and its lightness and how strong it is, so they
+    // all look as bright as the green). Every green on the dashboard goes
+    // through tint(); a few stay green on purpose: things that say "OK" or
+    // "connected", the A button, and Microsoft's games.
+    readonly property var themeColours: [
+        { id: "green", name: "Green", hue: 120, saturation: 1, lightness: 1 },
+        { id: "blue", name: "Blue", hue: 210, saturation: 1, lightness: 1.15 },
+        { id: "teal", name: "Teal", hue: 178, saturation: 1, lightness: 0.95 },
+        { id: "purple", name: "Purple", hue: 275, saturation: 0.8, lightness: 1.2 },
+        { id: "pink", name: "Pink", hue: 325, saturation: 0.85, lightness: 1.25 },
+        { id: "red", name: "Red", hue: 358, saturation: 0.9, lightness: 1.2 },
+        { id: "orange", name: "Orange", hue: 28, saturation: 1, lightness: 1.3 },
+        { id: "slate", name: "Slate", hue: 200, saturation: 0.08, lightness: 1.3 },
+    ]
+    // While you're choosing, the one you're on, so you see it before you pick it
+    property string previewColour
+    readonly property var themeColour: {
+        const id = previewColour || theme.colour
+        return themeColours.find(c => c.id === id) || themeColours[0]
+    }
+
+    // One of the dashboard's greens ("#009000") in the theme colour, or in
+    // the colour with this id
+    function tint(green, colourId) {
+        const colour = colourId === undefined ? themeColour
+                     : themeColours.find(c => c.id === colourId) || themeColours[0]
+        if (colour.id === "green")
+            return green
+        const c = Qt.lighter(green, 1)          // the same colour, read as a color
+        return Qt.hsla((c.hslHue + (colour.hue - 120) / 360 + 1) % 1,
+                       Math.min(1, c.hslSaturation * colour.saturation),
+                       Math.min(1, c.hslLightness * colour.lightness),
+                       c.a)
+    }
+
     // The dashboard's sounds, and how loud they are (0-100)
     readonly property bool soundEffects: saved.soundEffects
     readonly property int soundVolume: saved.soundVolume
 
     // A pop-up when you unlock an achievement (Notification.qml)
     readonly property bool achievementNotifications: saved.achievementNotifications
+
+    // Minutes with nothing pressed before the dashboard dims; 0 = never (ScreenDim)
+    readonly property int dimMinutes: saved.dimMinutes
 
     // "" = how your region writes the time, "12" = 3:45 PM, "24" = 15:45
     readonly property string clock: saved.clock
@@ -52,6 +91,14 @@ QtObject {
 
     function setBackground(file) {
         theme.background = file
+    }
+
+    function setThemeColour(id) {
+        theme.colour = id
+    }
+
+    function setDimMinutes(minutes) {
+        saved.dimMinutes = minutes
     }
 
     function setSoundEffects(on) {
@@ -95,6 +142,7 @@ QtObject {
     property Settings theme: Settings {
         category: "theme"
         property string background
+        property string colour: "green"
     }
 
     property Settings saved: Settings {
@@ -102,6 +150,7 @@ QtObject {
         property bool soundEffects: true
         property int soundVolume: 100
         property bool achievementNotifications: true
+        property int dimMinutes: 10
         property string clock
         property string searchEngine: "google"
         property string newsSite: "gamingonlinux"

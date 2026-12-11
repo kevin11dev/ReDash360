@@ -173,7 +173,7 @@ FocusScope {
             x: 14; y: 14
             width: parent.width - 28
             height: 420
-            color: card.isGame ? "#8A8A8A" : "#009000"
+            color: card.isGame ? "#8A8A8A" : Preferences.tint("#009000")
 
             TileIcon {
                 anchors.centerIn: card.isGame ? art : parent

@@ -805,7 +805,7 @@ FocusScope {
                 width: 93; height: 93
                 visible: item.active
                 ShapePath {
-                    fillColor: "#008E00"
+                    fillColor: Preferences.tint("#008E00")
                     strokeColor: "transparent"
                     startX: 0; startY: 0
                     PathLine { x: 93; y: 0 }
@@ -850,7 +850,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Text {
             x: 45

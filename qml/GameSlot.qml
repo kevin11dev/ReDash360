@@ -11,7 +11,7 @@ Tile {
     readonly property bool hasGame: saved.command !== ""
 
     label: hasGame ? saved.name : "Choose a Game"
-    color: art.visible ? "transparent" : "#009000"     // no green showing round the picture
+    color: art.visible ? "transparent" : Preferences.tint("#009000")     // no green showing round the picture
     hints: [{button: "Y", label: hasGame ? "Change Game" : "Choose Game"}]
 
     onActivated: {
@@ -37,13 +37,19 @@ Tile {
         anchors.fill: parent
         visible: slot.hasGame && status === Image.Ready
         // Wide banner if the game has one, otherwise the tall cover (cropped)
-        // (and the cover too if the banner fails to load)
+        // (and the cover too if the banner fails to load). As the game is now
+        // if it's still installed (a cover you chose), else as it was saved.
         property bool bannerFailed: false
+        readonly property var game: {
+            GameLibrary.count                   // look again after a change
+            const now = slot.hasGame ? GameLibrary.find(saved.command) : {}
+            return now.command ? now : saved
+        }
         source: !slot.hasGame ? ""
-              : (saved.banner !== "" && !bannerFailed) ? saved.banner
-              : saved.cover
+              : (art.game.banner !== "" && !bannerFailed) ? art.game.banner
+              : art.game.cover
         onStatusChanged: {
-            if (status === Image.Error && source == saved.banner)
+            if (status === Image.Error && source == art.game.banner)
                 bannerFailed = true
         }
         fillMode: Image.PreserveAspectCrop

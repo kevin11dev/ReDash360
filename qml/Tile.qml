@@ -21,7 +21,7 @@ Rectangle{
     width: columnSpan * parent.cellWidth + (columnSpan - 1) * parent.gap
     height: rowSpan * parent.cellHeight + (rowSpan - 1) * parent.gap
 
-    color: "#009000"
+    color: Preferences.tint("#009000")
 
     scale: activeFocus ? 1.07 : 1.0
     z: activeFocus ? 1 : 0

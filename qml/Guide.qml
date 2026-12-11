@@ -332,7 +332,7 @@ FocusScope {
         Rectangle {
             x: 928; y: 226
             width: 64; height: 64
-            color: "#107C10"
+            color: Preferences.tint("#107C10")
             Text {
                 anchors.centerIn: parent
                 text: guide.gamertag.charAt(0).toUpperCase()
@@ -519,7 +519,7 @@ FocusScope {
                                 required property var modelData
                                 width: 117; height: 82
                                 readonly property bool selected: guide.inControls && guide.control === index && !guide.switching
-                                color: selected ? "#008E00" : "transparent"
+                                color: selected ? Preferences.tint("#008E00") : "transparent"
 
                                 TileIcon {
                                     anchors.centerIn: parent
@@ -691,7 +691,7 @@ FocusScope {
         property real startAngle
         property bool lit: false
         fillColor: "transparent"
-        strokeColor: lit ? "#6BD12B" : "#6E767A"
+        strokeColor: lit ? Preferences.tint("#6BD12B") : "#6E767A"
         strokeWidth: lit ? 4 : 2.5
         capStyle: ShapePath.FlatCap
         PathAngleArc {
@@ -712,11 +712,11 @@ FocusScope {
         signal clicked()
 
         height: 63
-        color: selected ? "#008E00" : "#F5FBFD"
+        color: selected ? Preferences.tint("#008E00") : "#F5FBFD"
 
         Rectangle {                                 // light line along the top of the selected row
             width: parent.width; height: 2
-            color: "#15A31A"
+            color: Preferences.tint("#15A31A")
             visible: row.selected
         }
         Rectangle {                                 // line under every row

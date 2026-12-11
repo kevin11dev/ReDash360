@@ -386,7 +386,7 @@ FocusScope {
 
         width: ListView.view.width
         height: profileScreen.rowHeight
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Rectangle {                             // the picture's square
             id: thumb
@@ -681,7 +681,7 @@ FocusScope {
                 readonly property bool selected: GridView.isCurrentItem && grid.activeFocus
 
                 width: 287; height: 287
-                color: "#009000"
+                color: Preferences.tint("#009000")
                 scale: selected ? 1.08 : 1.0
                 z: selected ? 1 : 0
                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }

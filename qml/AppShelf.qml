@@ -202,7 +202,7 @@ FocusScope {
 
         width: 287
         height: 287
-        color: "#009000"
+        color: Preferences.tint("#009000")
 
         scale: selected ? 1.08 : 1.0
         z: selected ? 1 : 0
@@ -259,7 +259,7 @@ FocusScope {
                 id: openText
                 anchors.centerIn: parent
                 text: "Open"
-                color: "#007A00"
+                color: Preferences.tint("#007A00")
                 font.pixelSize: 22
                 font.bold: true
             }

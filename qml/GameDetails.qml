@@ -1,4 +1,5 @@
 import QtQuick
+import Qt.labs.folderlistmodel
 
 // Game Details, like the 360's (X on a game in My Games): the game's art
 // behind everything, its name top right, and tabs (overview, details,
@@ -25,6 +26,20 @@ FocusScope {
         return match ? match[1] : ""
     }
     readonly property var achievements: Achievements.games.find(g => g.appId === appId) || null
+
+    // The game as it is now: whether it's hidden, and whether its cover is yours
+    readonly property var current: {
+        GameLibrary.count                       // look again after a change
+        return GameLibrary.find(game.command || "")
+    }
+
+    // Y: out of My Games and search, or back in (My Games > show me > Hidden)
+    function toggleHidden() {
+        const hide = !current.hidden
+        GameLibrary.setHidden(game.command, hide)
+        Notifications.show({ title: hide ? "Game hidden" : "Game back in My Games", text: game.name,
+                             glyph: hide ? "eyeOff" : "eye" })
+    }
 
     // Its graphics card and MangoHud: {card, mangohud, steam, waiting} (GameOptions)
     readonly property var options: {
@@ -79,6 +94,7 @@ FocusScope {
         store = null
         gallery.currentIndex = 0
         fullscreen.visible = false
+        coverPicker.visible = false
         visible = true
         playTile.forceActiveFocus()
         fadeIn.restart()
@@ -206,8 +222,11 @@ FocusScope {
         } else if (event.key === Qt.Key_E) {    // RB
             showTab(tab + 1)
             event.accepted = true
+        } else if (event.key === Qt.Key_Y && current.command && !fullscreen.visible) {
+            toggleHidden()
+            event.accepted = true
+            }
         }
-    }
 
     // Stops the mouse reaching the screen underneath
     MouseArea {
@@ -290,7 +309,7 @@ FocusScope {
             opacity: gameDetails.tab === 0 ? 1 : 0.5
 
             // The small tiles, two to a row: only the ones this game has
-            readonly property var tiles: [playTile, pinTile, achievementsTile, graphicsTile, mangoTile]
+            readonly property var tiles: [playTile, pinTile, achievementsTile, graphicsTile, mangoTile, coverTile]
                                          .filter(tile => tile.visible)
 
             // Up, down, left and right among them; right from the right-hand
@@ -361,6 +380,15 @@ FocusScope {
                     note: !gameDetails.options.mangohudReady ? "Not installed" : gameDetails.options.mangohud ? "On" : "Off"
                     onActivated: if (gameDetails.options.mangohudReady)
                                      GameOptions.setMangoHud(gameDetails.game.command, !gameDetails.options.mangohud)
+                }
+                // Your own picture as its cover, from the covers folder
+                DetailTile {
+                    id: coverTile
+                    visible: !!gameDetails.current.command
+                    label: "Change Cover"
+                    icon: "picture"
+                    note: gameDetails.current.ownCover ? "Yours" : ""
+                    onActivated: coverPicker.open()
                 }
             }
 
@@ -568,12 +596,204 @@ FocusScope {
     Row {
         x: 138; y: 973
         spacing: 30
+        visible: !coverPicker.visible
         ButtonHint {
             button: "A"
             label: gameDetails.tab === 2 ? "View Fullscreen" : "Select"
             visible: gameDetails.tab !== 1 && !(gameDetails.tab === 2 && gallery.count === 0)
         }
         ButtonHint { button: "B"; label: "Back" }
+        ButtonHint {
+            button: "Y"
+            label: gameDetails.current.hidden ? "Unhide Game" : "Hide Game"
+            visible: !!gameDetails.current.command
+        }
+    }
+
+    // ---- Choosing a cover ----------------------------------------------------
+    // Every picture in ~/.local/share/ReDash360/covers, as covers. A uses the
+    // one you're on, Y goes back to the game's own art.
+    FocusScope {
+        id: coverPicker
+        anchors.fill: parent
+        visible: false
+
+        readonly property string folder: UserProfile.dataFolder + "/covers"
+
+        function open() {
+            visible = true
+            const mine = pictures.indexOf(gameDetails.current.cover || "")
+            covers.currentIndex = gameDetails.current.ownCover && mine >= 0 ? mine : 0
+            covers.positionViewAtIndex(covers.currentIndex, ListView.Contain)
+            covers.forceActiveFocus()
+        }
+
+        function done() {
+            visible = false
+            coverTile.forceActiveFocus()
+        }
+
+        function choose(file) {
+            GameLibrary.setCover(gameDetails.game.command, file)
+            done()
+        }
+
+        Keys.onEscapePressed: done()
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_Y) {
+                choose("")
+                event.accepted = true
+            } else if (event.key === Qt.Key_X) {
+                Qt.openUrlExternally(folder)
+                event.accepted = true
+            }
+        }
+
+        FolderListModel {
+            id: pictures
+            folder: coverPicker.folder
+            nameFilters: ["*.jpg", "*.jpeg", "*.png", "*.webp"]
+            showDirs: false
+            caseSensitive: false
+        }
+
+        // Over the details: the game's art again, darker
+        Rectangle {
+            anchors.fill: parent
+            color: "#1E1F22"
+        }
+        Image {
+            anchors.fill: parent
+            source: art.source
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            opacity: 0.25
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+        }
+
+        Text {
+            x: 153; y: 118
+            text: "Choose a Cover"
+            color: "white"
+            font.pixelSize: 52
+        }
+        Text {
+            x: 153; y: 190
+            width: 1400
+            text: gameDetails.game.name || ""
+            color: "white"
+            opacity: 0.7
+            font.pixelSize: 30
+            elide: Text.ElideRight
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: covers.count === 0
+            horizontalAlignment: Text.AlignHCenter
+            text: "Put pictures in ~/.local/share/ReDash360/covers\nto choose from them here."
+            color: "white"
+            font.pixelSize: 40
+            font.weight: Font.Light
+        }
+
+        ListView {
+            id: covers
+            y: 290
+            width: parent.width
+            height: 560
+            orientation: ListView.Horizontal
+            spacing: 26
+            leftMargin: 153
+            rightMargin: 153
+            keyNavigationEnabled: true
+            highlightRangeMode: ListView.ApplyRange
+            preferredHighlightBegin: 153
+            preferredHighlightEnd: width - 500
+            highlightMoveDuration: 200
+            model: coverPicker.visible ? pictures : null     // no pictures loaded until it's open
+
+            function chooseCurrent() {
+                if (count > 0)
+                    coverPicker.choose(pictures.get(currentIndex, "fileUrl").toString())
+            }
+            Keys.onReturnPressed: chooseCurrent()
+            Keys.onEnterPressed: chooseCurrent()
+
+            delegate: Rectangle {
+                id: cover
+                required property int index
+                required property url fileUrl
+                required property string fileBaseName
+                readonly property bool selected: ListView.isCurrentItem && covers.activeFocus
+
+                y: 20
+                width: 320; height: 480
+                color: "#8A8A8A"
+                scale: selected ? 1.08 : 1.0
+                z: selected ? 1 : 0
+                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                Image {
+                    anchors.fill: parent
+                    source: cover.fileUrl
+                    sourceSize.width: 320
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+                Rectangle {                     // a white edge round the one you're on
+                    anchors.fill: parent
+                    color: "transparent"
+                    border.width: cover.selected ? 5 : 1
+                    border.color: cover.selected ? "white" : "#80FFFFFF"
+                }
+                Rectangle {                     // a tick on the one it has now
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 12
+                    width: 44; height: 44
+                    color: Preferences.tint("#008E00")
+                    visible: gameDetails.current.ownCover && cover.fileUrl.toString() === gameDetails.current.cover
+                    TileIcon {
+                        anchors.centerIn: parent
+                        width: 32; height: 32
+                        name: "check"
+                    }
+                }
+                Text {
+                    anchors.top: parent.bottom
+                    anchors.topMargin: 14
+                    width: parent.width
+                    text: cover.fileBaseName
+                    color: "white"
+                    font.pixelSize: 28
+                    elide: Text.ElideRight
+                    visible: cover.selected
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: if (Pointer.active) covers.currentIndex = cover.index
+                    onClicked: {
+                        covers.currentIndex = cover.index
+                        covers.chooseCurrent()
+                    }
+                }
+            }
+        }
+
+        Row {
+            x: 138; y: 973
+            spacing: 30
+            ButtonHint { button: "A"; label: "Choose"; visible: covers.count > 0 }
+            ButtonHint { button: "B"; label: "Back" }
+            ButtonHint { button: "Y"; label: "Game's Own Art"; visible: !!gameDetails.current.ownCover }
+            ButtonHint { button: "X"; label: "Open Folder" }
+        }
     }
 
     // A screenshot on the whole screen; left / right for the others, A or B to go back
@@ -624,7 +844,7 @@ FocusScope {
         signal activated()
 
         width: 218; height: 143
-        color: "#009000"
+        color: Preferences.tint("#009000")
         scale: activeFocus ? 1.07 : 1.0
         z: activeFocus ? 1 : 0
         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }

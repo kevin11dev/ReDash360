@@ -374,7 +374,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 156
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 26
@@ -402,7 +402,7 @@ FocusScope {
             anchors.verticalCenterOffset: 119
             width: 92; height: 18
             visible: row.modelData.kind !== "all"
-            color: row.selected ? "#BDF09B" : "#2F9E19"
+            color: row.selected ? Preferences.tint("#BDF09B") : Preferences.tint("#2F9E19")
             Rectangle {
                 width: row.modelData.total > 0 ? parent.width * row.modelData.used / row.modelData.total : 0
                 height: parent.height
@@ -451,7 +451,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 18

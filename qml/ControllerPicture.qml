@@ -18,7 +18,7 @@ Item {
     readonly property real lt: input.lt || 0
     readonly property real rt: input.rt || 0
 
-    readonly property color lit: "#6BD12B"
+    readonly property color lit: Preferences.tint("#6BD12B")
     readonly property color line: "#1A1A1A"             // every outline
     readonly property color face: "#55595D"
     readonly property color underside: "#2E3134"        // seen below the body

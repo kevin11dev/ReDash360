@@ -233,7 +233,7 @@ FocusScope {
             Rectangle {
                 width: parent.width * Math.max(0, Math.min(100, meter.amount)) / 100
                 height: parent.height
-                color: meter.amount >= 90 ? "#E8402A" : "#6BD12B"
+                color: meter.amount >= 90 ? "#E8402A" : Preferences.tint("#6BD12B")
                 Behavior on width { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
             }
         }

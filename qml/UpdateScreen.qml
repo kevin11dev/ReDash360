@@ -190,7 +190,7 @@ FocusScope {
                     Rectangle {
                         width: parent.width * Updater.progress
                         height: parent.height
-                        color: "#6BD12B"
+                        color: Preferences.tint("#6BD12B")
                         Behavior on width { NumberAnimation { duration: 300 } }
                     }
                 }

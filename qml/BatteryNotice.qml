@@ -26,7 +26,7 @@ Item {
         width: 760; height: 104
         radius: 6
         color: "#EE1E2124"
-        border.color: "#6BD12B"
+        border.color: Preferences.tint("#6BD12B")
         border.width: 2
         opacity: 0
 

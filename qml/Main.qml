@@ -565,6 +565,29 @@ ApplicationWindow {
             Timer{ interval: 3000; running: true; onTriggered: curtain.waited = true }
       }
 
+      // Settings > Preferences > Dim Screen: dark after a while with nothing
+      // pressed, while the dashboard is in front (ScreenDim); any button
+      // brings it back
+      Binding{ target: ScreenDim; property: "minutes"; value: Preferences.dimMinutes }
+      Binding{ target: ScreenDim; property: "watching"; value: window.active }
+      Rectangle{
+            id: dimmer
+            anchors.fill: parent
+            z: 99                               // over everything but the curtain
+            color: "black"
+            opacity: 0
+            visible: opacity > 0
+            states: State{
+                  name: "dimmed"
+                  when: ScreenDim.dimmed
+                  PropertyChanges{ target: dimmer; opacity: 0.7 }
+            }
+            transitions: [
+                  Transition{ to: "dimmed"; NumberAnimation{ property: "opacity"; duration: 1500; easing.type: Easing.InOutQuad } },
+                  Transition{ to: ""; NumberAnimation{ property: "opacity"; duration: 250 } }
+            ]
+      }
+
       GuideOverlay{
             id: overlay
             gamertag: profile.gamertag

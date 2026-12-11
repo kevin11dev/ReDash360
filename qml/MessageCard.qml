@@ -76,8 +76,8 @@ FocusScope{
                 width: 38; height: 38
                 radius: width / 2
                 gradient: Gradient{
-                    GradientStop{position: 0.0; color: "#B4EC4C"}
-                    GradientStop{position: 1.0; color: "#5FA818"}
+                    GradientStop{position: 0.0; color: Preferences.tint("#B4EC4C")}
+                    GradientStop{position: 1.0; color: Preferences.tint("#5FA818")}
                 }
 
                 Text{
@@ -128,7 +128,7 @@ FocusScope{
 
                     width: ListView.view.width
                     height: 63
-                    color: selected ? "#008E00" : "#D5DFE0"
+                    color: selected ? Preferences.tint("#008E00") : "#D5DFE0"
 
                     Text{
                         x: 41

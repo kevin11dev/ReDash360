@@ -698,7 +698,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 156
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 26
@@ -780,7 +780,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Text {
             x: 45
@@ -874,7 +874,7 @@ FocusScope {
                 width: 20; height: 20
                 radius: 10
                 color: "transparent"
-                border.color: "#6BD12B"
+                border.color: Preferences.tint("#6BD12B")
                 border.width: 2
             }
             Rectangle {
@@ -934,7 +934,7 @@ FocusScope {
             Rectangle {
                 width: parent.width * triggerRow.amount
                 height: parent.height
-                color: "#6BD12B"
+                color: Preferences.tint("#6BD12B")
             }
         }
         Text {

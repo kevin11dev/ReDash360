@@ -394,7 +394,7 @@ FocusScope {
                     Rectangle {
                         width: parent.width * AudioSettings.volume / 100
                         height: parent.height
-                        color: AudioSettings.muted ? "#7A8085" : "#6BD12B"
+                        color: AudioSettings.muted ? "#7A8085" : Preferences.tint("#6BD12B")
                         Behavior on width { NumberAnimation { duration: 150 } }
                     }
                 }
@@ -441,7 +441,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         Text {
             x: 45
@@ -457,11 +457,11 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             width: 120; height: 14
             visible: row.modelData === "volume" && row.usable
-            color: row.selected ? "#1F5C12" : "#2B3033"
+            color: row.selected ? Preferences.tint("#1F5C12") : "#2B3033"
             Rectangle {
                 width: parent.width * AudioSettings.volume / 100
                 height: parent.height
-                color: AudioSettings.muted ? "#7A8085" : (row.selected ? "white" : "#6BD12B")
+                color: AudioSettings.muted ? "#7A8085" : (row.selected ? "white" : Preferences.tint("#6BD12B"))
             }
         }
 
@@ -507,7 +507,7 @@ FocusScope {
 
         width: ListView.view.width
         height: 70
-        color: selected ? "#008E00" : "transparent"
+        color: selected ? Preferences.tint("#008E00") : "transparent"
 
         TileIcon {
             x: 30
