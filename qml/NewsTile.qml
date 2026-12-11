@@ -60,7 +60,7 @@ Tile {
     function todaysPick() {
         GameLibrary.count                       // choose again after a rescan
         const played = Launcher.recents.map(recent => recent.command)
-        const all = GameLibrary.all()
+        const all = GameLibrary.all().filter(game => !game.hidden)
         const unplayed = all.filter(game => played.indexOf(game.command) < 0)
         const choices = unplayed.length > 0 ? unplayed : all
         if (choices.length === 0)
@@ -78,7 +78,7 @@ Tile {
     function steamGames() {
         const played = Launcher.recents.map(recent => recent.command)
         const games = []
-        for (const game of GameLibrary.all()) {
+        for (const game of GameLibrary.all().filter(game => !game.hidden)) {
             const appid = (/rungameid\/(\d+)/.exec(game.command) || [])[1]
             if (game.source === "Steam" && appid)
                 games.push({ appid: appid, name: game.name, image: game.hero || game.banner || game.cover,

@@ -36,7 +36,7 @@ FocusScope {
                 doneLabel: "Search",
                 done: text => {
                     if (text.trim() !== "")
-                        gamesFound("games matching “" + text.trim() + "”", matching(GameLibrary.all(), text))
+                        gamesFound("games matching “" + text.trim() + "”", matching(GameLibrary.all().filter(game => !game.hidden), text))
                 }
             })
         } else {

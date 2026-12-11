@@ -42,6 +42,7 @@ FocusScope {
 
     function close() {
         Preferences.previewing = false
+        Preferences.previewColour = ""
         visible = false
         if (returnFocusTo)
             returnFocusTo.forceActiveFocus()
@@ -55,6 +56,7 @@ FocusScope {
         if (view === "background")
             panelAnimation.restart()
         Preferences.previewing = false
+        Preferences.previewColour = ""
         if (view === "browse") {                // out of the folder picker: the folders again
             view = "folders"
             folderList.forceActiveFocus()

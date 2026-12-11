@@ -222,10 +222,10 @@ int main(int argc, char *argv[])
         }
     }
 
-    // The folders for your own backgrounds, gamerpics, avatars and sounds
+    // The folders for your own backgrounds, gamerpics, avatars, sounds and game covers
     // (~/.local/share/ReDash360/...), so they're there to fill
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/ReDash360";
-    for (const char *folder : { "backgrounds", "gamerpics", "avatars", "sounds" })
+    for (const char *folder : { "backgrounds", "gamerpics", "avatars", "sounds", "covers" })
         QDir().mkpath(data + "/" + folder);
 
     Gamepad gamepad(nullptr);
