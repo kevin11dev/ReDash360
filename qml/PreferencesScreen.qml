@@ -2,8 +2,8 @@ import QtQuick
 import Qt.labs.folderlistmodel
 
 // Settings > Preferences: the dashboard's own settings. The picture behind
-// it, its sounds, how the clock shows the time, and whether it opens by
-// itself when you sign in.
+// it, its colour, its sounds and where they come from, how the clock shows
+// the time, when it dims, and whether it opens by itself when you sign in.
 FocusScope {
     id: preferencesScreen
     visible: false
@@ -12,11 +12,11 @@ FocusScope {
 
     // "menu"; "choose": one of the choices for a setting; "background": picking a picture
     property string view: "menu"
-    property string choosing: ""                // "clock", "engine" or "news"
+    property string choosing: ""                // "theme", "soundPack", "clock", "engine", "news" or "dim"
     property var choices: []                    // [{label, detail, value, current}]
 
-    readonly property var rows: ["background", "theme", "sounds", "soundVolume", "notifications", "clock", "engine",
-                                 "news", "dim", "startup"]
+    readonly property var rows: ["background", "theme", "sounds", "soundPack", "soundVolume", "notifications",
+                                 "clock", "engine", "news", "dim", "startup"]
                                 .concat(Qt.platform.os === "linux" ? ["mouse"] : [])
                                 .concat(["gameFolders", "romFolders"])
 
@@ -43,6 +43,7 @@ FocusScope {
     function close() {
         Preferences.previewing = false
         Preferences.previewColour = ""
+        Preferences.previewingSounds = false
         visible = false
         if (returnFocusTo)
             returnFocusTo.forceActiveFocus()
@@ -57,6 +58,7 @@ FocusScope {
             panelAnimation.restart()
         Preferences.previewing = false
         Preferences.previewColour = ""
+        Preferences.previewingSounds = false
         if (view === "browse") {                // out of the folder picker: the folders again
             view = "folders"
             folderList.forceActiveFocus()
@@ -67,7 +69,7 @@ FocusScope {
     }
 
     function label(id) {
-        return { background: "Background", theme: "Theme Colour", sounds: "Sound Effects",
+        return { background: "Background", theme: "Theme Colour", sounds: "Sound Effects", soundPack: "Sound Pack",
                  soundVolume: "Sound Effects Volume", notifications: "Achievement Notifications",
                  clock: "Clock", engine: "Search Engine", news: "News Site", dim: "Dim Screen",
                  startup: "Start Automatically",
@@ -75,11 +77,29 @@ FocusScope {
     }
 
     function usable(id) {
-        return id !== "soundVolume" || Preferences.soundEffects
+        if (id === "soundPack" || id === "soundVolume")
+            return Preferences.soundEffects
+        return true
     }
 
     function clockWords(format) {
         return { "": "Automatic", "12": "12-hour", "24": "24-hour" }[format] || ""
+    }
+
+    // The sound pack in use: its folder, or "" for your own sounds (also when
+    // the chosen one has gone)
+    function soundPackInUse() {
+        const id = Preferences.soundPack
+        return SoundPacks.packs().some(pack => pack.id === id) ? id : ""
+    }
+
+    function soundPackName(id) {
+        const pack = SoundPacks.packs().find(pack => pack.id === id)
+        return pack ? pack.name : "Your Sounds"
+    }
+
+    function soundWords(count) {
+        return count === 0 ? "None yet" : count === 1 ? "1 sound" : count + " sounds"
     }
 
     function dimWords(minutes) {
@@ -97,6 +117,7 @@ FocusScope {
         case "background": return Preferences.background ? pictureName(Preferences.background) : "Default"
         case "theme": return Preferences.themeColour.name
         case "sounds": return Preferences.soundEffects ? "On" : "Off"
+        case "soundPack": return soundPackName(soundPackInUse())
         case "soundVolume": return Preferences.soundVolume + "%"
         case "notifications": return Preferences.achievementNotifications ? "On" : "Off"
         case "clock": return clockWords(Preferences.clock)
@@ -123,6 +144,9 @@ FocusScope {
             theme: "The colour of the tiles, highlights and bars, instead of the 360's green. "
                    + "You see each one as you move to it.",
             sounds: "The clicks and swooshes as you move around the dashboard.",
+            soundPack: "Where the dashboard's sounds come from: your own in ~/.local/share/ReDash360/sounds, "
+                       + "or a pack in a folder of its own in there. Steam Deck sound packs work too. "
+                       + "You hear each one as you move to it.",
             soundVolume: "How loud the dashboard's sounds are, next to everything else. "
                          + "Press left or right to change it.",
             notifications: "A pop-up at the bottom of the screen when you unlock a Steam achievement, "
@@ -169,7 +193,8 @@ FocusScope {
             if (Preferences.achievementNotifications)   // what they look like
                 Notifications.show({ title: "Achievement unlocked", text: "Turned on notifications",
                                      sound: "achievement" })
-        } else if (id === "theme" || id === "clock" || id === "engine" || id === "news" || id === "dim") {
+        } else if (id === "theme" || id === "soundPack" || id === "clock" || id === "engine" || id === "news"
+                   || id === "dim") {
             now = new Date()
             choosing = id
             const chosen = id === "engine" ? Preferences.searchEngine : Preferences.newsSite
@@ -177,6 +202,12 @@ FocusScope {
                 ? Preferences.themeColours.map(colour => ({
                       label: colour.name, detail: "", swatch: colour.id,
                       value: colour.id, current: colour.id === Preferences.themeColour.id }))
+                : id === "soundPack"
+                ? [{ label: "Your Sounds", detail: soundWords(Object.keys(SoundPacks.sounds("")).length), value: "" }]
+                      .concat(SoundPacks.packs().map(pack => ({
+                          label: pack.name, detail: pack.author ? "by " + pack.author : soundWords(pack.count),
+                          value: pack.id })))
+                      .map(choice => Object.assign(choice, { current: choice.value === soundPackInUse() }))
                 : id === "dim"
                 ? [0, 2, 5, 10, 15, 30].map(minutes => ({
                       label: dimWords(minutes), detail: "",
@@ -203,10 +234,13 @@ FocusScope {
         }
     }
 
+    // Saved before going back, so a sound pack you're hearing is kept, not
+    // swapped for the old one and back
     function choose(choice) {
-        back()
         if (choosing === "theme")
             Preferences.setThemeColour(choice.value)
+        else if (choosing === "soundPack")
+            Preferences.setSoundPack(choice.value)
         else if (choosing === "dim")
             Preferences.setDimMinutes(choice.value)
         else if (choosing === "clock")
@@ -215,6 +249,17 @@ FocusScope {
             Preferences.setSearchEngine(choice.value)
         else
             Preferences.setNewsSite(choice.value)
+        back()
+    }
+
+    // Theme Colour and Sound Pack: the dashboard in the one you're on
+    function preview(index) {
+        if (choosing === "theme") {
+            Preferences.previewColour = choices[index].value
+        } else if (choosing === "soundPack") {
+            Preferences.previewSounds = choices[index].value
+            Preferences.previewingSounds = true
+        }
     }
 
     // ---- Choosing a background ---------------------------------------------
@@ -382,11 +427,8 @@ FocusScope {
 
                 delegate: ChoiceRow {}
 
-                // Theme Colour: the dashboard in the one you're on
-                onCurrentIndexChanged: if (activeFocus && preferencesScreen.choosing === "theme")
-                                           Preferences.previewColour = preferencesScreen.choices[currentIndex].value
-                onActiveFocusChanged: if (activeFocus && preferencesScreen.choosing === "theme")
-                                          Preferences.previewColour = preferencesScreen.choices[currentIndex].value
+                onCurrentIndexChanged: if (activeFocus) preferencesScreen.preview(currentIndex)
+                onActiveFocusChanged: if (activeFocus) preferencesScreen.preview(currentIndex)
 
                 Keys.onReturnPressed: preferencesScreen.choose(preferencesScreen.choices[currentIndex])
                 Keys.onEnterPressed: preferencesScreen.choose(preferencesScreen.choices[currentIndex])
@@ -410,7 +452,8 @@ FocusScope {
             TileIcon {
                 x: 40; y: 40
                 width: 96; height: 96
-                name: ({ background: "picture", theme: "palette", sounds: "volume", soundVolume: "volume",
+                name: ({ background: "picture", theme: "palette", sounds: "volume", soundPack: "music",
+                        soundVolume: "volume",
                         notifications: "trophy", clock: "clock", engine: "globe", news: "list", dim: "moon",
                         startup: "power",
                         mouse: "controller", gameFolders: "folder", romFolders: "folder" })[parent.row] || ""

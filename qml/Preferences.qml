@@ -59,6 +59,14 @@ QtObject {
     readonly property bool soundEffects: saved.soundEffects
     readonly property int soundVolume: saved.soundVolume
 
+    // Where they come from: "" = your own, straight in the sounds folder, or
+    // a pack's folder in there (SoundPacks). While you're choosing, the pack
+    // you're on, so you hear it as you move to it
+    readonly property string soundPack: saved.soundPack
+    readonly property string shownSoundPack: previewingSounds ? previewSounds : saved.soundPack
+    property bool previewingSounds: false
+    property string previewSounds
+
     // A pop-up when you unlock an achievement (Notification.qml)
     readonly property bool achievementNotifications: saved.achievementNotifications
 
@@ -105,6 +113,10 @@ QtObject {
         saved.soundEffects = on
     }
 
+    function setSoundPack(id) {
+        saved.soundPack = id
+    }
+
     function setSoundVolume(percent) {
         saved.soundVolume = Math.max(0, Math.min(100, percent))
     }
@@ -149,6 +161,7 @@ QtObject {
         category: "preferences"
         property bool soundEffects: true
         property int soundVolume: 100
+        property string soundPack
         property bool achievementNotifications: true
         property int dimMinutes: 10
         property string clock

@@ -10,11 +10,20 @@ import QtQuick
 //   guide-close.wav  the Guide closing
 //   notification.wav a notification popping up
 //   achievement.wav  an achievement unlocking (notification.wav without it)
-// A missing file is just silence, so you can add them one at a time.
+// A missing file is just silence, so you can add them one at a time. A sound
+// pack goes in a folder of its own in there, with those names or as a Steam
+// Deck sound pack, and Settings > Preferences > Sound Pack picks it (SoundPacks).
 QtObject {
     id: sounds
 
-    readonly property string folder: UserProfile.dataFolder + "/sounds"
+    // The chosen pack's files, by name; a pack that's gone: your own sounds
+    readonly property var files: {
+        SoundPacks.revision                     // look again after the folder changes
+        const pack = SoundPacks.sounds(Preferences.shownSoundPack)
+        if (Object.keys(pack).length > 0)
+            return pack
+        return SoundPacks.sounds("")
+    }
 
     // Preferences > Sound Effects Volume, squared so each step sounds about as big
     readonly property real volume: Math.pow(Preferences.soundVolume / 100, 2)
@@ -37,7 +46,7 @@ QtObject {
 
     // Whether there's a file for this sound
     function has(name) {
-        return bank !== null && bank.players[name] !== undefined
+        return bank !== null && bank.has(name)
     }
 
     // The players live in SoundBank.qml, so a PC without Qt Multimedia only
@@ -47,7 +56,7 @@ QtObject {
     Component.onCompleted: {
         const component = Qt.createComponent("SoundBank.qml")
         if (component.status === Component.Ready)
-            bank = component.createObject(sounds, { folder: Qt.binding(() => sounds.folder),
+            bank = component.createObject(sounds, { files: Qt.binding(() => sounds.files),
                                               volume: Qt.binding(() => sounds.volume),
                                               keepAwake: Qt.binding(() => sounds.keepAwake) })
         else
