@@ -46,14 +46,47 @@ QtObject {
 
     // Whether there's a file for this sound
     function has(name) {
-        return bank !== null && bank.has(name)
+        return files[name] !== undefined
+    }
+
+    // Qt's sound only starts once your PC has somewhere to play it. Started
+    // at login (the ReDash360 session), the dashboard can be up before
+    // PipeWire has made your outputs, and Qt doesn't notice them arriving:
+    // every sound would play into nothing until the dashboard restarted. So
+    // wait until pactl (AudioSettings) has the output sound goes to, then a
+    // second more for it to settle. With no pactl, start after a while anyway
+    readonly property bool outputThere: AudioSettings.outputs.some(output => output.current
+                                                                    && output.name !== "auto_null")
+    property bool gaveUpWaiting: false
+
+    onOutputThereChanged: if (outputThere) settle.start()
+    onGaveUpWaitingChanged: if (gaveUpWaiting) sounds.start()
+
+    property Timer settle: Timer {
+        interval: 1000
+        onTriggered: sounds.start()
+    }
+
+    property Timer lookAgain: Timer {
+        property int tries: 0
+        interval: 1000
+        repeat: true
+        running: sounds.bank === null && !sounds.outputThere && !sounds.gaveUpWaiting
+        onTriggered: {
+            if (++tries >= 15)
+                sounds.gaveUpWaiting = true
+            else
+                AudioSettings.refresh()
+        }
     }
 
     // The players live in SoundBank.qml, so a PC without Qt Multimedia only
     // loses the sounds instead of the whole dashboard
     property QtObject bank: null
 
-    Component.onCompleted: {
+    function start() {
+        if (bank !== null)
+            return
         const component = Qt.createComponent("SoundBank.qml")
         if (component.status === Component.Ready)
             bank = component.createObject(sounds, { files: Qt.binding(() => sounds.files),
@@ -62,6 +95,8 @@ QtObject {
         else
             console.warn("Sounds off, Qt Multimedia is missing:", component.errorString())
     }
+
+    Component.onCompleted: if (outputThere) settle.start()
 
     // Every key press, before the dashboard reacts to it. Once it has, play a
     // sound only if something actually changed: no "move" when you're already
