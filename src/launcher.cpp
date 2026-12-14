@@ -45,19 +45,54 @@ bool startedAsGame(qint64 pid)
     return (QByteArray(1, '\0') + environment.readAll()).contains(marker);
 }
 
-// Was this program started by a game launcher? Steam starts every game through
-// its "reaper" helper, and Heroic, Faugus (umu-run), Lutris and RecompLauncher
+// The first few words of a program's command line: the program, then what it
+// was given ("python3", "-m", "faugus.runner")
+QList<QByteArray> commandWords(qint64 pid)
+{
+    QFile commandLine(QString("/proc/%1/cmdline").arg(pid));
+    if (!commandLine.open(QIODevice::ReadOnly))
+        return {};
+    return commandLine.read(4096).split('\0').mid(0, 3);
+}
+
+// Is this program a game launcher? By its name, or by its script's: Faugus
+// and the umu-run it downloads are Python, so their programs are all called
+// python3 ("python3 -m faugus.runner", "python3 /.../umu-run Game.exe")
+bool isLauncher(const QString &name, const QList<QByteArray> &words)
+{
+    static const QStringList launchers = { "reaper", "heroic", "faugus-launcher", "faugus-run", "umu-run",
+                                          "lutris", "recomplauncher" };
+    if (launchers.contains(name))
+        return true;
+    for (const QByteArray &word : words) {
+        const QString file = QFileInfo(QString::fromLocal8Bit(word)).fileName().toLower();
+        if (launchers.contains(file) || file.startsWith("faugus"))
+            return true;
+    }
+    return false;
+}
+
+// A Windows program, in Wine or Proton: it goes by its Windows path
+// ("C:\Games\Game.exe"), the first thing in its command line
+bool isWindowsProgram(const QList<QByteArray> &words)
+{
+    return !words.isEmpty() && words.constFirst().toLower().endsWith(".exe");
+}
+
+// Is this program a game? A Windows game is, however it was started. Others,
+// if a game launcher started them: Steam starts every game through its
+// "reaper" helper, and Heroic, Faugus, umu-run, Lutris and RecompLauncher
 // start theirs too. Discord, Firefox and Steam's own window aren't, so they're
 // left alone, and so are the launchers' own windows. Works by walking up the
 // parents in /proc (Linux only).
 bool isGame(qint64 pid)
 {
-    static const QStringList launchers = { "reaper", "heroic", "faugus-launcher", "umu-run", "lutris",
-                                          "recomplauncher" };
-
     qint64 current = pid;
     for (int depth = 0; depth < 32 && current > 1; ++depth) {
         if (startedAsGame(current))
+            return true;
+        const QList<QByteArray> words = commandWords(current);
+        if (isWindowsProgram(words))
             return true;
         // /proc/<pid>/stat looks like: 1234 (name) S 1200 ...   (1200 = parent)
         QFile stat(QString("/proc/%1/stat").arg(current));
@@ -68,7 +103,7 @@ bool isGame(qint64 pid)
         const int close = line.lastIndexOf(')');
         const QString name = line.mid(open + 1, close - open - 1);
 
-        if (current != pid && launchers.contains(name))
+        if (current != pid && isLauncher(name, words))
             return true;
         current = line.mid(close + 2).section(' ', 1, 1).toLongLong();
     }
@@ -90,11 +125,8 @@ bool runsAGame(qint64 pid)
     if (name == "reaper" || name == "umu-run")
         return true;
 
-    // A Windows game in Wine or Proton goes by its Windows path
-    // ("C:\Games\Game.exe"), the first thing in its command line
-    QFile commandLine(folder + "cmdline");
-    if (commandLine.open(QIODevice::ReadOnly)
-        && commandLine.read(4096).split('\0').value(0).toLower().endsWith(".exe"))
+    // A Windows game in Wine or Proton
+    if (isWindowsProgram(commandWords(pid)))
         return true;
 
     // A ROM's emulator or a Game Folders game: ReDash360 marked it
@@ -280,11 +312,11 @@ bool Launcher::run(const QString &command)
     if (arguments.isEmpty())
         return false;
     const QString program = arguments.takeFirst();
-    #ifdef Q_OS_LINUX
-        // Steam: its Xbox button setting first, while it isn't running yet. Then
-        // Steam itself (not one of its games) opens in Big Picture, or switches
-        // to it when it's open already.
-        if (isSteam(program, arguments)) {
+#ifdef Q_OS_LINUX
+    // Steam: its Xbox button setting first, while it isn't running yet. Then
+    // Steam itself (not one of its games) opens in Big Picture, or switches
+    // to it when it's open already.
+    if (isSteam(program, arguments)) {
         const bool running = steamRunning();
         if (!running) {
             turnOffSteamGuideButton();
@@ -293,10 +325,10 @@ bool Launcher::run(const QString &command)
             restartSteam(program, arguments, command);
             return true;
         }
-            if (!command.contains("steam://"))
-                arguments << (running ? "steam://open/bigpicture" : "-gamepadui");
-        }
-    #endif
+        if (!command.contains("steam://"))
+            arguments << (running ? "steam://open/bigpicture" : "-gamepadui");
+    }
+#endif
 
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     if (GameLibrary::isDirect(command)) {
