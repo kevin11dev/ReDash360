@@ -17,6 +17,43 @@ QtObject {
     // one. While this is on, a silent loop keeps them listening
     property bool keepAwake: false
 
+    // The output sound goes to (pactl's name for it, AudioSettings.output).
+    // Each sound is sent there by name instead of following Qt's idea of the
+    // default output: Qt 6.12 stops noticing the default change once
+    // PipeWire restarts at login, and would keep playing into the old one
+    property string output
+
+    property MediaDevices devices: MediaDevices {}
+
+    readonly property var device: {
+        const outputs = devices.audioOutputs
+        for (let i = 0; i < outputs.length; i++) {
+            if (bank.nameOf(outputs[i]) === output)
+                return outputs[i]
+        }
+        return devices.defaultAudioOutput
+    }
+
+    onDeviceChanged: {
+        console.log("Sounds: playing through", device.description || "nothing")
+        lookSoon.restart()
+    }
+
+    // Qt starts a new sound for the new output: is it connected, and loud enough?
+    property Timer lookSoon: Timer {
+        interval: 3000
+        onTriggered: AudioSettings.refresh()
+    }
+
+    // Qt's id for an output is pactl's name for it, as bytes
+    function nameOf(device) {
+        const bytes = new Uint8Array(device.id)
+        let name = ""
+        for (let i = 0; i < bytes.length; i++)
+            name += String.fromCharCode(bytes[i])
+        return name
+    }
+
     // The players are only made again when the files really change, not each
     // time the same pack is looked up again
     readonly property string filesText: JSON.stringify(files)
@@ -70,6 +107,7 @@ QtObject {
             readonly property string name: modelData.name
             source: modelData.url
             volume: bank.volume
+            audioDevice: bank.device
             onStatusChanged: if (status === SoundEffect.Ready) bank.loaded(player)
         }
 
@@ -93,6 +131,7 @@ QtObject {
         source: bank.entries.length > 0 ? bank.entries[0].url : ""
         loops: SoundEffect.Infinite
         muted: true
+        audioDevice: bank.device
 
         readonly property bool wanted: bank.keepAwake && status === SoundEffect.Ready
         onWantedChanged: wanted ? play() : stop()

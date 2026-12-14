@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
@@ -28,6 +29,11 @@ class AudioSettings : public QObject
     Q_PROPERTY(int volume READ volume NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
 
+    // The dashboard's own sound is playing into nothing: PipeWire cut it off
+    // from every output (it does that when it restarts at login) and Qt
+    // doesn't connect it again by itself. Sounds.qml starts it again
+    Q_PROPERTY(bool soundCutOff READ soundCutOff NOTIFY changed)
+
     // While true (Display & Sound is open), changes made elsewhere, like a
     // keyboard's volume keys, show up straight away
     Q_PROPERTY(bool watching READ watching WRITE setWatching NOTIFY watchingChanged)
@@ -41,6 +47,7 @@ public:
     QString output() const { return m_output; }
     int volume() const { return m_volume; }
     bool muted() const { return m_muted; }
+    bool soundCutOff() const { return m_soundCutOff; }
     bool watching() const { return m_watching; }
     void setWatching(bool watching);
 
@@ -56,6 +63,7 @@ signals:
 private:
     void run(const QStringList &arguments, std::function<void(const QByteArray &)> done = {});
     void readOutputs(const QByteArray &json, const QString &current);
+    void readStreams(const QByteArray &json);
     void listen();
 
     QString m_pactl;
@@ -64,8 +72,12 @@ private:
     QString m_output;
     int m_volume = 0;
     bool m_muted = false;
+    bool m_soundCutOff = false;
+    int m_cutOffLooks = 0;              // looks in a row that found the sound cut off
     bool m_watching = false;
 
     QProcess *m_events = nullptr;       // "pactl subscribe": tells us when anything changes
+    QElapsedTimer m_listening;          // how long it's been running
+    int m_listenAgainMs = 2000;         // when it stops, start it again after this long
     QTimer m_refreshSoon;               // changes come in bursts; look once they settle
 };

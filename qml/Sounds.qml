@@ -91,12 +91,53 @@ QtObject {
         if (component.status === Component.Ready)
             bank = component.createObject(sounds, { files: Qt.binding(() => sounds.files),
                                               volume: Qt.binding(() => sounds.volume),
-                                              keepAwake: Qt.binding(() => sounds.keepAwake) })
+                                              keepAwake: Qt.binding(() => sounds.keepAwake),
+                                              output: Qt.binding(() => AudioSettings.output) })
         else
             console.warn("Sounds off, Qt Multimedia is missing:", component.errorString())
+        checkAgain.start()
     }
 
     Component.onCompleted: if (outputThere) settle.start()
+
+    // PipeWire can cut the sound off from every output (when it restarts at
+    // login), and Qt never connects it again. Then the players are made again
+    // from scratch, which gives Qt a new connection. A few tries at most,
+    // until it's connected again
+    function restart() {
+        if (bank === null)
+            return
+        console.log("Sounds: starting the sound again")
+        bank.destroy()
+        bank = null
+        startAgain.start()
+    }
+
+    property Timer startAgain: Timer {
+        interval: 500                           // once the old players are really gone
+        onTriggered: sounds.start()
+    }
+
+    // Once Qt has started its sound: is it connected, and loud enough?
+    property Timer checkAgain: Timer {
+        interval: 3000
+        onTriggered: AudioSettings.refresh()
+    }
+
+    property Timer reconnect: Timer {
+        property int tries: 0
+        interval: 4000
+        repeat: true
+        triggeredOnStart: true
+        running: AudioSettings.soundCutOff && Preferences.soundEffects
+        onRunningChanged: if (!running) tries = 0
+        onTriggered: {
+            if (tries < 3 && sounds.bank !== null) {
+                tries++
+                sounds.restart()
+            }
+        }
+    }
 
     // Every key press, before the dashboard reacts to it. Once it has, play a
     // sound only if something actually changed: no "move" when you're already
