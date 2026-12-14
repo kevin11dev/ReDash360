@@ -227,6 +227,21 @@ ApplicationWindow {
                         opacity: ListView.isCurrentItem ? 1.0 : 0.35
                         Behavior on opacity {NumberAnimation {duration: 200}}
 
+                        // Like the 360: the pages either side are shrunk down, and grow
+                        // back to full size as they slide into the middle. How far this
+                        // page is from the middle: 0 there, 1 a whole page away or more
+                        readonly property real offset: x - pages.contentX - pages.preferredHighlightBegin
+                        readonly property real away: Math.min(1, Math.abs(offset) / (window.pageWidth + window.pageGap))
+                        readonly property real size: 1 - 0.15 * away
+
+                        // Shrunk towards its outer edge, so as much of it peeks in as before
+                        transform: Scale{
+                              origin.x: page.offset > 0 ? 0 : page.width
+                              origin.y: page.height / 2
+                              xScale: page.size
+                              yScale: page.size
+                        }
+
                         MouseArea{
                               anchors.fill: parent
                               z: 1
