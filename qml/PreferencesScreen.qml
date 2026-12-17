@@ -3,7 +3,8 @@ import Qt.labs.folderlistmodel
 
 // Settings > Preferences: the dashboard's own settings. The picture behind
 // it, its colour, its sounds and where they come from, how the clock shows
-// the time, when it dims, and whether it opens by itself when you sign in.
+// the time, when it dims, whether it opens by itself when you sign in, and
+// whether games get the Performance power profile.
 FocusScope {
     id: preferencesScreen
     visible: false
@@ -17,7 +18,7 @@ FocusScope {
 
     readonly property var rows: ["background", "theme", "sounds", "soundPack", "soundVolume", "notifications",
                                  "clock", "engine", "news", "dim", "startup"]
-                                .concat(Qt.platform.os === "linux" ? ["mouse"] : [])
+                                .concat(Qt.platform.os === "linux" ? ["performance", "mouse"] : [])
                                 .concat(["gameFolders", "romFolders"])
 
     // Game Folders and ROM Folders: which one is open ("games" or "roms"), and its rows
@@ -72,13 +73,15 @@ FocusScope {
         return { background: "Background", theme: "Theme Colour", sounds: "Sound Effects", soundPack: "Sound Pack",
                  soundVolume: "Sound Effects Volume", notifications: "Achievement Notifications",
                  clock: "Clock", engine: "Search Engine", news: "News Site", dim: "Dim Screen",
-                 startup: "Start Automatically",
+                 startup: "Start Automatically", performance: "Performance While Playing",
                  mouse: "Controller as Mouse", gameFolders: "Game Folders", romFolders: "ROM Folders" }[id] || ""
     }
 
     function usable(id) {
         if (id === "soundPack" || id === "soundVolume")
             return Preferences.soundEffects
+        if (id === "performance")
+            return PerformanceMode.available
         return true
     }
 
@@ -125,6 +128,8 @@ FocusScope {
         case "news": return Preferences.newsSite.name
         case "dim": return dimWords(Preferences.dimMinutes)
         case "startup": return Autostart.enabled ? "On" : "Off"
+        case "performance": return !PerformanceMode.available ? "Not Available"
+                                 : Preferences.performanceWhilePlaying ? "On" : "Off"
         case "mouse": return !Gamepad.mouseEnabled ? "Off" : Gamepad.mousePossible ? "On" : "Restart Needed"
         case "gameFolders": return folderCount(GameLibrary.gameFolders)
         case "romFolders": return folderCount(GameLibrary.romFolders)
@@ -161,6 +166,14 @@ FocusScope {
                  + "the screen by itself while the dashboard is in front. Off lets your PC do that again.",
             startup: "Opens the dashboard as soon as you sign in, so your PC starts like a console. "
                      + "If you move the dashboard to another folder, turn this off and on again.",
+            performance: PerformanceMode.available
+                ? "While a game is running, your PC uses its Performance power profile, so the game gets "
+                  + "the full speed of your processor and graphics card. When you close the game it goes "
+                  + "back to the profile you had, so it isn't working that hard the rest of the time. "
+                  + "If you change the profile yourself while playing, yours stays until the next game."
+                : "Switches your PC to its Performance power profile while a game is running. "
+                  + "It needs power-profiles-daemon, which most desktops come with, and a PC that has "
+                  + "a Performance profile.",
             mouse: Gamepad.mouseEnabled && !Gamepad.mousePossible
                 ? "Restart your PC once after installing or updating ReDash360, and the controller "
                   + "works the mouse outside the dashboard."
@@ -224,6 +237,8 @@ FocusScope {
             chooser.forceActiveFocus()
         } else if (id === "startup") {
             Autostart.enabled = !Autostart.enabled
+        } else if (id === "performance") {
+            Preferences.setPerformanceWhilePlaying(!Preferences.performanceWhilePlaying)
         } else if (id === "mouse") {
             Gamepad.mouseEnabled = !Gamepad.mouseEnabled
         } else if (id === "gameFolders" || id === "romFolders") {
@@ -455,7 +470,7 @@ FocusScope {
                 name: ({ background: "picture", theme: "palette", sounds: "volume", soundPack: "music",
                         soundVolume: "volume",
                         notifications: "trophy", clock: "clock", engine: "globe", news: "list", dim: "moon",
-                        startup: "power",
+                        startup: "power", performance: "gauge",
                         mouse: "controller", gameFolders: "folder", romFolders: "folder" })[parent.row] || ""
                 color: "#2E3336"
             }

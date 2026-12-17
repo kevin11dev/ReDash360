@@ -585,6 +585,8 @@ ApplicationWindow {
       // brings it back
       Binding{ target: ScreenDim; property: "minutes"; value: Preferences.dimMinutes }
       Binding{ target: ScreenDim; property: "watching"; value: window.active }
+      // Settings > Preferences > Performance While Playing (PerformanceMode)
+      Binding{ target: PerformanceMode; property: "enabled"; value: Preferences.performanceWhilePlaying }
       Rectangle{
             id: dimmer
             anchors.fill: parent

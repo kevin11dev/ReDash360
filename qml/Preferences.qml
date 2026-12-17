@@ -73,6 +73,10 @@ QtObject {
     // Minutes with nothing pressed before the dashboard dims; 0 = never (ScreenDim)
     readonly property int dimMinutes: saved.dimMinutes
 
+    // The Performance power profile while a game is running, and back to the
+    // one you had after (PerformanceMode)
+    readonly property bool performanceWhilePlaying: saved.performanceWhilePlaying
+
     // "" = how your region writes the time, "12" = 3:45 PM, "24" = 15:45
     readonly property string clock: saved.clock
 
@@ -107,6 +111,10 @@ QtObject {
 
     function setDimMinutes(minutes) {
         saved.dimMinutes = minutes
+    }
+
+    function setPerformanceWhilePlaying(on) {
+        saved.performanceWhilePlaying = on
     }
 
     function setSoundEffects(on) {
@@ -164,6 +172,7 @@ QtObject {
         property string soundPack
         property bool achievementNotifications: true
         property int dimMinutes: 10
+        property bool performanceWhilePlaying: true
         property string clock
         property string searchEngine: "google"
         property string newsSite: "gamingonlinux"
