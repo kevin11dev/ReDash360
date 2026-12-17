@@ -1,21 +1,33 @@
 import QtQuick
 
-// Settings > Display & Sound: volume, mute and where sound plays, then the
-// screen's resolution, refresh rate, scale, HDR and adaptive sync (with KDE
-// Plasma). A display change asks whether to keep it, and goes back by itself
-// after 15 seconds in case the screen can't show it.
+// Settings > Display & Sound, in two groups: Display (the screen's
+// resolution, refresh rate, scale, HDR and adaptive sync, with KDE Plasma)
+// and Sound (volume, mute and where sound plays). A display change asks
+// whether to keep it, and goes back by itself after 15 seconds in case the
+// screen can't show it.
 FocusScope {
     id: displaySound
     visible: false
 
     property Item returnFocusTo: null
 
-    // "menu", or "choose": picking one of the choices for a setting
-    property string view: "menu"
+    // "groups": Display and Sound; "menu": one group's settings; "choose":
+    // picking one of the choices for a setting
+    property string view: "groups"
     property string choosing: ""                // "output", "resolution", "refresh", "scale" or "vrr"
     property var choices: []                    // [{label, detail, value, current}]
 
-    // The menu's rows, by id; only the ones this PC can use
+    readonly property var groups: [
+        { id: "display", label: "Display", icon: "tv",
+          about: "How the screen shows the dashboard and your games: its resolution, refresh rate and scale, "
+                 + "and HDR and adaptive sync when it has them." },
+        { id: "sound", label: "Sound", icon: "volume",
+          about: "How loud everything is, muting it, and where sound plays: your speakers, a headset or your TV." },
+    ]
+
+    // The group that's open, and its rows, by id; only the ones this PC can use
+    property string group: ""
+    readonly property var groupOpen: groups.find(g => g.id === group) || null
     property var rows: []
 
     // A display change waiting to be kept: {kind, value} to go back to
@@ -27,13 +39,22 @@ FocusScope {
     function open() {
         returnFocusTo = Window.activeFocusItem
         card.visible = false
-        view = "menu"
-        updateRows()
-        menu.currentIndex = 0
+        view = "groups"
+        group = ""
+        groupList.currentIndex = 0
         visible = true
-        menu.forceActiveFocus()
+        groupList.forceActiveFocus()
         DisplaySettings.refresh(Screen.name)
         panelAnimation.restart()
+    }
+
+    function openGroup(id) {
+        group = id
+        rows = []
+        updateRows()
+        view = "menu"
+        menu.currentIndex = 0
+        menu.forceActiveFocus()
     }
 
     function close() {
@@ -46,14 +67,19 @@ FocusScope {
         if (view === "choose") {
             view = "menu"
             menu.forceActiveFocus()
+        } else if (view === "menu") {           // the groups again, on the one you were in
+            view = "groups"
+            groupList.forceActiveFocus()
         } else {
             close()
         }
     }
 
     function updateRows() {
-        const list = ["volume", "mute", "output"]
-        if (DisplaySettings.available) {
+        const list = []
+        if (group === "sound") {
+            list.push("volume", "mute", "output")
+        } else if (DisplaySettings.available) {
             list.push("resolution", "refresh", "scale")
             if (display.hdr)
                 list.push("hdr")
@@ -278,7 +304,9 @@ FocusScope {
         x: 142
         anchors.verticalCenter: parent.top
         anchors.verticalCenterOffset: 120
-        text: displaySound.view === "choose" ? displaySound.label(displaySound.choosing) : "Display & Sound"
+        text: displaySound.view === "choose" ? displaySound.label(displaySound.choosing)
+            : displaySound.view === "menu" && displaySound.groupOpen ? displaySound.groupOpen.label
+            : "Display & Sound"
         color: "white"
         font.pixelSize: 50
     }
@@ -295,7 +323,24 @@ FocusScope {
                 GradientStop { position: 1.0; color: "#D5DFE0" }
             }
 
-            // ---- The settings ----
+            // ---- Display and Sound ----
+            ListView {
+                id: groupList
+                width: parent.width
+                height: count * 70
+                visible: displaySound.view === "groups"
+                interactive: false
+                keyNavigationEnabled: true
+                highlightMoveDuration: 0
+                model: displaySound.groups
+
+                delegate: GroupRow {}
+
+                Keys.onReturnPressed: displaySound.openGroup(displaySound.groups[currentIndex].id)
+                Keys.onEnterPressed: displaySound.openGroup(displaySound.groups[currentIndex].id)
+            }
+
+            // ---- One group's settings ----
             ListView {
                 id: menu
                 width: parent.width
@@ -351,27 +396,31 @@ FocusScope {
                 GradientStop { position: 1.0; color: "#9EA6AA" }
             }
 
-            readonly property string row: displaySound.view === "choose" ? displaySound.choosing
-                                                                          : displaySound.rows[menu.currentIndex] || ""
+            // The group you're on, while choosing one
+            readonly property var group: displaySound.view === "groups"
+                                         ? displaySound.groups[groupList.currentIndex] || null : null
+            readonly property string row: group ? ""
+                                        : displaySound.view === "choose" ? displaySound.choosing
+                                        : displaySound.rows[menu.currentIndex] || ""
             readonly property bool sound: row === "volume" || row === "mute" || row === "output"
 
             TileIcon {
                 x: 40; y: 40
                 width: 96; height: 96
-                name: parent.sound ? "volume" : "tv"
+                name: parent.group ? parent.group.icon : parent.sound ? "volume" : "tv"
                 color: "#2E3336"
             }
             Text {
                 x: 40; y: 170
                 width: parent.width - 80
-                text: displaySound.label(parent.row)
+                text: parent.group ? parent.group.label : displaySound.label(parent.row)
                 color: "#2E3336"
                 font.pixelSize: 36
             }
             Text {
                 x: 40; y: 226
                 width: parent.width - 80
-                text: displaySound.about(parent.row)
+                text: parent.group ? parent.group.about : displaySound.about(parent.row)
                 color: "#3A4044"
                 font.pixelSize: 28
                 wrapMode: Text.WordWrap
@@ -415,7 +464,7 @@ FocusScope {
         ButtonHint {
             button: "A"
             label: "Select"
-            visible: displaySound.view === "choose"
+            visible: displaySound.view !== "menu"
                      || (displaySound.usable(displaySound.rows[menu.currentIndex])
                          && displaySound.rows[menu.currentIndex] !== "volume")
         }
@@ -429,6 +478,50 @@ FocusScope {
     }
 
     // ---- Pieces ----------------------------------------------------------------
+
+    // A group: its icon and name
+    component GroupRow: Rectangle {
+        id: groupRow
+        required property int index
+        required property var modelData
+        readonly property bool selected: ListView.isCurrentItem && ListView.view.activeFocus
+        readonly property color ink: selected ? "white" : "#222222"
+
+        width: ListView.view.width
+        height: 70
+        color: selected ? Preferences.tint("#008E00") : "transparent"
+
+        TileIcon {
+            x: 30
+            anchors.verticalCenter: parent.verticalCenter
+            width: 36; height: 36
+            name: groupRow.modelData.icon
+            color: groupRow.ink
+        }
+        Text {
+            x: 90
+            anchors.verticalCenter: parent.verticalCenter
+            text: groupRow.modelData.label
+            color: groupRow.ink
+            font.pixelSize: 36
+        }
+        Column {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: !groupRow.selected && groupRow.ListView.view.currentIndex !== groupRow.index + 1
+            Rectangle { width: parent.width; height: 1; color: "#8E979A" }
+            Rectangle { width: parent.width; height: 1; color: "#C4CCCF" }
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: if (Pointer.active) groupRow.ListView.view.currentIndex = groupRow.index
+            onClicked: {
+                groupRow.ListView.view.currentIndex = groupRow.index
+                displaySound.openGroup(groupRow.modelData.id)
+            }
+        }
+    }
 
     // A setting: its name, and what it's set to on the right
     component SettingRow: Rectangle {

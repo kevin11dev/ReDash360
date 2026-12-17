@@ -1,26 +1,52 @@
 import QtQuick
 import Qt.labs.folderlistmodel
 
-// Settings > Preferences: the dashboard's own settings. The picture behind
-// it, its colour, its sounds and where they come from, how the clock shows
-// the time, when it dims, whether it opens by itself when you sign in,
-// whether games get the Performance power profile, and the folders it looks
-// in for games, ROMs, music, videos and pictures.
+// Settings > Preferences: the dashboard's own settings, in groups. Customize
+// (the picture behind it, its colour, the clock and achievement pop-ups),
+// Sounds (its sounds and where they come from), Search & News, Console (when
+// it dims, whether it opens by itself when you sign in, whether games get the
+// Performance power profile, the controller as a mouse) and Folders (where
+// it looks for games, ROMs, music, videos and pictures).
 FocusScope {
     id: preferencesScreen
     visible: false
 
     property Item returnFocusTo: null
 
-    // "menu"; "choose": one of the choices for a setting; "background": picking a picture
-    property string view: "menu"
+    // "groups": the groups; "menu": one group's settings; "choose": one of the
+    // choices for a setting; "background": picking a picture; "folders" and
+    // "browse": a kind of folders, and adding one
+    property string view: "groups"
     property string choosing: ""                // "theme", "soundPack", "clock", "engine", "news" or "dim"
     property var choices: []                    // [{label, detail, value, current}]
 
-    readonly property var rows: ["background", "theme", "sounds", "soundPack", "soundVolume", "notifications",
-                                 "clock", "engine", "news", "dim", "startup"]
-                                .concat(Qt.platform.os === "linux" ? ["performance", "mouse"] : [])
-                                .concat(["gameFolders", "romFolders", "musicFolders", "videoFolders", "pictureFolders"])
+    readonly property bool linux: Qt.platform.os === "linux"
+
+    // The groups, and the settings in each
+    readonly property var groups: [
+        { id: "customize", label: "Customize", icon: "palette",
+          rows: ["background", "theme", "clock", "notifications"],
+          about: "How the dashboard looks: the picture behind it, its colour, how the clock shows the time, "
+                 + "and the pop-up when you unlock an achievement." },
+        { id: "sounds", label: "Sounds", icon: "volume",
+          rows: ["sounds", "soundPack", "soundVolume"],
+          about: "The dashboard's own sounds: whether they play, which pack they come from, and how loud they are." },
+        { id: "web", label: "Search & News", icon: "globe",
+          rows: ["engine", "news"],
+          about: "Where the search tab sends what you type, and where the News tile on Home gets gaming news." },
+        { id: "console", label: "Console", icon: "console",
+          rows: ["startup", "dim"].concat(linux ? ["performance", "mouse"] : []),
+          about: "How your PC behaves around the dashboard: opening it when you sign in and dimming the screen"
+                 + (linux ? ", the Performance power profile while you play, and the controller as a mouse." : ".") },
+        { id: "folders", label: "Folders", icon: "folder",
+          rows: ["gameFolders", "romFolders", "musicFolders", "videoFolders", "pictureFolders"],
+          about: "Where the dashboard looks for your games, ROMs, music, videos and pictures, on any drive." },
+    ]
+
+    // The group that's open, and its settings
+    property string group: ""
+    readonly property var rows: (groups.find(g => g.id === group) || { rows: [] }).rows
+    readonly property var groupOpen: groups.find(g => g.id === group) || null
 
     // The folder rows, and the kind of folders each is
     readonly property var folderKinds: ({ gameFolders: "games", romFolders: "roms", musicFolders: "music",
@@ -52,13 +78,21 @@ FocusScope {
 
     function open() {
         returnFocusTo = Window.activeFocusItem
-        view = "menu"
-        menu.currentIndex = 0
+        view = "groups"
+        group = ""
+        groupList.currentIndex = 0
         now = new Date()
         Autostart.refresh()
         visible = true
-        menu.forceActiveFocus()
+        groupList.forceActiveFocus()
         panelAnimation.restart()
+    }
+
+    function openGroup(id) {
+        group = id
+        view = "menu"
+        menu.currentIndex = 0
+        menu.forceActiveFocus()
     }
 
     function close() {
@@ -71,8 +105,13 @@ FocusScope {
     }
 
     function back() {
-        if (view === "menu") {
+        if (view === "groups") {
             close()
+            return
+        }
+        if (view === "menu") {                  // the groups again, on the one you were in
+            view = "groups"
+            groupList.forceActiveFocus()
             return
         }
         if (view === "background")
@@ -149,7 +188,7 @@ FocusScope {
         case "news": return Preferences.newsSite.name
         case "dim": return dimWords(Preferences.dimMinutes)
         case "startup": return Autostart.enabled ? "On" : "Off"
-        case "performance": return !PerformanceMode.available ? "Unavailable"
+        case "performance": return !PerformanceMode.available ? "–"
                                  : Preferences.performanceWhilePlaying ? "On" : "Off"
         case "mouse": return !Gamepad.mouseEnabled ? "Off" : Gamepad.mousePossible ? "On" : "Restart Needed"
         case "gameFolders": return folderCount(GameLibrary.gameFolders)
@@ -375,6 +414,7 @@ FocusScope {
             : preferencesScreen.view === "background" ? "Background"
             : preferencesScreen.view === "folders" || preferencesScreen.view === "browse"
             ? preferencesScreen.label(preferencesScreen.folderRowId(preferencesScreen.foldersKind))
+            : preferencesScreen.view === "menu" && preferencesScreen.groupOpen ? preferencesScreen.groupOpen.label
             : "Preferences"
         color: "white"
         font.pixelSize: 50
@@ -393,7 +433,24 @@ FocusScope {
                 GradientStop { position: 1.0; color: "#D5DFE0" }
             }
 
-            // ---- The settings ----
+            // ---- The groups ----
+            ListView {
+                id: groupList
+                width: parent.width
+                height: count * 70
+                visible: preferencesScreen.view === "groups"
+                interactive: false
+                keyNavigationEnabled: true
+                highlightMoveDuration: 0
+                model: preferencesScreen.groups
+
+                delegate: GroupRow {}
+
+                Keys.onReturnPressed: preferencesScreen.openGroup(preferencesScreen.groups[currentIndex].id)
+                Keys.onEnterPressed: preferencesScreen.openGroup(preferencesScreen.groups[currentIndex].id)
+            }
+
+            // ---- One group's settings ----
             ListView {
                 id: menu
                 width: parent.width
@@ -506,7 +563,11 @@ FocusScope {
                 GradientStop { position: 1.0; color: "#9EA6AA" }
             }
 
-            readonly property string row: preferencesScreen.view === "choose" ? preferencesScreen.choosing
+            // The group you're on, while choosing one
+            readonly property var group: preferencesScreen.view === "groups"
+                                         ? preferencesScreen.groups[groupList.currentIndex] || null : null
+            readonly property string row: group ? ""
+                                        : preferencesScreen.view === "choose" ? preferencesScreen.choosing
                                         : preferencesScreen.view === "folders" || preferencesScreen.view === "browse"
                                         ? preferencesScreen.folderRowId(preferencesScreen.foldersKind)
                                         : preferencesScreen.rows[menu.currentIndex] || ""
@@ -514,7 +575,8 @@ FocusScope {
             TileIcon {
                 x: 40; y: 40
                 width: 96; height: 96
-                name: ({ background: "picture", theme: "palette", sounds: "volume", soundPack: "music",
+                name: parent.group ? parent.group.icon
+                    : ({ background: "picture", theme: "palette", sounds: "volume", soundPack: "music",
                         soundVolume: "volume",
                         notifications: "trophy", clock: "clock", engine: "globe", news: "list", dim: "moon",
                         startup: "power", performance: "gauge",
@@ -525,14 +587,14 @@ FocusScope {
             Text {
                 x: 40; y: 170
                 width: parent.width - 80
-                text: preferencesScreen.label(parent.row)
+                text: parent.group ? parent.group.label : preferencesScreen.label(parent.row)
                 color: "#2E3336"
                 font.pixelSize: 36
             }
             Text {
                 x: 40; y: 226
                 width: parent.width - 80
-                text: preferencesScreen.about(parent.row)
+                text: parent.group ? parent.group.about : preferencesScreen.about(parent.row)
                 color: "#3A4044"
                 font.pixelSize: 28
                 wrapMode: Text.Wrap
@@ -711,6 +773,50 @@ FocusScope {
     }
 
     // ---- Pieces ----------------------------------------------------------------
+
+    // A group: its icon and name
+    component GroupRow: Rectangle {
+        id: groupRow
+        required property int index
+        required property var modelData
+        readonly property bool selected: ListView.isCurrentItem && ListView.view.activeFocus
+        readonly property color ink: selected ? "white" : "#222222"
+
+        width: ListView.view.width
+        height: 70
+        color: selected ? Preferences.tint("#008E00") : "transparent"
+
+        TileIcon {
+            x: 30
+            anchors.verticalCenter: parent.verticalCenter
+            width: 36; height: 36
+            name: groupRow.modelData.icon
+            color: groupRow.ink
+        }
+        Text {
+            x: 90
+            anchors.verticalCenter: parent.verticalCenter
+            text: groupRow.modelData.label
+            color: groupRow.ink
+            font.pixelSize: 36
+        }
+        Column {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            visible: !groupRow.selected && groupRow.ListView.view.currentIndex !== groupRow.index + 1
+            Rectangle { width: parent.width; height: 1; color: "#8E979A" }
+            Rectangle { width: parent.width; height: 1; color: "#C4CCCF" }
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: if (Pointer.active) groupRow.ListView.view.currentIndex = groupRow.index
+            onClicked: {
+                groupRow.ListView.view.currentIndex = groupRow.index
+                preferencesScreen.openGroup(groupRow.modelData.id)
+            }
+        }
+    }
 
     // A background, small: the picture, or the dashboard's own grey
     component BackgroundPicture: Rectangle {
