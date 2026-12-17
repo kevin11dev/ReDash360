@@ -1,5 +1,4 @@
 import QtQuick
-import QtCore
 
 // apps: every app you have, your PC's app store, a search, YouTube, your
 // music apps and videos, and six slots for the apps you use most (Y on a
@@ -72,7 +71,18 @@ TilePage {
         label: "My Videos"
         icon: "folder"
         column: 2; row: 2
-        onActivated: Qt.openUrlExternally(StandardPaths.writableLocation(StandardPaths.MoviesLocation))
+        // Your Video Folders (Settings > Preferences): one opens straight
+        // away, more are shown to choose from
+        onActivated: {
+            const folders = Preferences.mediaFolders("videos")
+            const names = Preferences.folderLabels(folders)
+            if (folders.length === 1)
+                Preferences.openFolder(folders[0])
+            else
+                root.pickAppRequested("my videos",
+                                      folders.map((folder, i) => ({ name: names[i], command: folder, icon: "folder" })),
+                                      folder => Preferences.openFolder(folder.command))
+        }
     }
 
     // The six app slots: the two columns on the right

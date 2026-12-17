@@ -3,8 +3,9 @@ import Qt.labs.folderlistmodel
 
 // Settings > Preferences: the dashboard's own settings. The picture behind
 // it, its colour, its sounds and where they come from, how the clock shows
-// the time, when it dims, whether it opens by itself when you sign in, and
-// whether games get the Performance power profile.
+// the time, when it dims, whether it opens by itself when you sign in,
+// whether games get the Performance power profile, and the folders it looks
+// in for games, ROMs, music, videos and pictures.
 FocusScope {
     id: preferencesScreen
     visible: false
@@ -19,13 +20,32 @@ FocusScope {
     readonly property var rows: ["background", "theme", "sounds", "soundPack", "soundVolume", "notifications",
                                  "clock", "engine", "news", "dim", "startup"]
                                 .concat(Qt.platform.os === "linux" ? ["performance", "mouse"] : [])
-                                .concat(["gameFolders", "romFolders"])
+                                .concat(["gameFolders", "romFolders", "musicFolders", "videoFolders", "pictureFolders"])
 
-    // Game Folders and ROM Folders: which one is open ("games" or "roms"), and its rows
+    // The folder rows, and the kind of folders each is
+    readonly property var folderKinds: ({ gameFolders: "games", romFolders: "roms", musicFolders: "music",
+                                          videoFolders: "videos", pictureFolders: "pictures" })
+    function folderRowId(kind) {
+        return Object.keys(folderKinds).find(id => folderKinds[id] === kind) || ""
+    }
+
+    // The folders screen: which kind is open, and its rows. Games and ROMs are
+    // GameLibrary's; music, videos and pictures are Preferences', and start
+    // as your usual folder, with Restore Default once you've changed them
     property string foldersKind: "games"
-    readonly property var folderRows: (foldersKind === "roms" ? GameLibrary.romFolders : GameLibrary.gameFolders)
+    readonly property bool mediaFolders: foldersKind === "music" || foldersKind === "videos" || foldersKind === "pictures"
+    readonly property var folderRows: (mediaFolders ? Preferences.mediaFolders(foldersKind)
+                                       : foldersKind === "roms" ? GameLibrary.romFolders : GameLibrary.gameFolders)
                                       .map(folder => ({ label: folder, folder: folder }))
                                       .concat([{ label: "Add a Folder", add: true }])
+                                      .concat(mediaFolders && Preferences.mediaFoldersChanged(foldersKind)
+                                              ? [{ label: "Restore Default", restore: true }] : [])
+
+    // Y removes a folder; the usual music, video or picture folder stays
+    // until you've added another
+    function canRemove(row) {
+        return !!row && !!row.folder && (!mediaFolders || Preferences.mediaFoldersChanged(foldersKind))
+    }
 
     // The time now, for the clock row; ticks while the screen is open
     property date now: new Date()
@@ -74,7 +94,8 @@ FocusScope {
                  soundVolume: "Sound Effects Volume", notifications: "Achievement Notifications",
                  clock: "Clock", engine: "Search Engine", news: "News Site", dim: "Dim Screen",
                  startup: "Start Automatically", performance: "Performance While Playing",
-                 mouse: "Controller as Mouse", gameFolders: "Game Folders", romFolders: "ROM Folders" }[id] || ""
+                 mouse: "Controller as Mouse", gameFolders: "Game Folders", romFolders: "ROM Folders",
+                 musicFolders: "Music Folders", videoFolders: "Video Folders", pictureFolders: "Picture Folders" }[id] || ""
     }
 
     function usable(id) {
@@ -128,11 +149,14 @@ FocusScope {
         case "news": return Preferences.newsSite.name
         case "dim": return dimWords(Preferences.dimMinutes)
         case "startup": return Autostart.enabled ? "On" : "Off"
-        case "performance": return !PerformanceMode.available ? "Not Available"
+        case "performance": return !PerformanceMode.available ? "Unavailable"
                                  : Preferences.performanceWhilePlaying ? "On" : "Off"
         case "mouse": return !Gamepad.mouseEnabled ? "Off" : Gamepad.mousePossible ? "On" : "Restart Needed"
         case "gameFolders": return folderCount(GameLibrary.gameFolders)
         case "romFolders": return folderCount(GameLibrary.romFolders)
+        case "musicFolders": case "videoFolders": case "pictureFolders":
+            return Preferences.mediaFoldersChanged(folderKinds[id]) ? folderCount(Preferences.mediaFolders(folderKinds[id]))
+                                                                    : "Default"
         }
         return ""
     }
@@ -189,6 +213,20 @@ FocusScope {
                   + "per console in it (snes, ps2 ...), or a console's own folder."
                 : "More places with your ROMs, on any drive. ~/ROMs and EmuDeck's and RetroDECK's "
                   + "folders are always looked in.",
+            musicFolders: view === "browse"
+                ? "Go into the folder with your music and choose Use This Folder."
+                : "Where Select Music in the Guide takes you, and the System Music Player when you "
+                  + "have no music app. Add folders on any drive; with more than one, you choose "
+                  + "which to open. Restore Default goes back to your Music folder.",
+            videoFolders: view === "browse"
+                ? "Go into the folder with your videos and choose Use This Folder."
+                : "Where My Videos on the Apps tab takes you, and the Guide's System Video Player when "
+                  + "you have no video app. Add folders on any drive; with more than one, you choose "
+                  + "which to open. Restore Default goes back to your Videos folder.",
+            pictureFolders: view === "browse"
+                ? "Go into the folder with your pictures and choose Use This Folder."
+                : "Where Picture Viewer in the Guide takes you. Add folders on any drive; with more "
+                  + "than one, you choose which to open. Restore Default goes back to your Pictures folder.",
         }[id] || ""
     }
 
@@ -241,8 +279,8 @@ FocusScope {
             Preferences.setPerformanceWhilePlaying(!Preferences.performanceWhilePlaying)
         } else if (id === "mouse") {
             Gamepad.mouseEnabled = !Gamepad.mouseEnabled
-        } else if (id === "gameFolders" || id === "romFolders") {
-            foldersKind = id === "romFolders" ? "roms" : "games"
+        } else if (folderKinds[id] !== undefined) {
+            foldersKind = folderKinds[id]
             view = "folders"
             folderList.currentIndex = 0
             folderList.forceActiveFocus()
@@ -336,7 +374,7 @@ FocusScope {
         text: preferencesScreen.view === "choose" ? preferencesScreen.label(preferencesScreen.choosing)
             : preferencesScreen.view === "background" ? "Background"
             : preferencesScreen.view === "folders" || preferencesScreen.view === "browse"
-            ? (preferencesScreen.foldersKind === "roms" ? "ROM Folders" : "Game Folders")
+            ? preferencesScreen.label(preferencesScreen.folderRowId(preferencesScreen.foldersKind))
             : "Preferences"
         color: "white"
         font.pixelSize: 50
@@ -383,7 +421,7 @@ FocusScope {
                 }
             }
 
-            // ---- Game Folders / ROM Folders: yours, then Add a Folder ----
+            // ---- The folders: yours, then Add a Folder (and Restore Default) ----
             ListView {
                 id: folderList
                 width: parent.width
@@ -401,14 +439,20 @@ FocusScope {
                     if (row && row.add) {
                         preferencesScreen.view = "browse"
                         folderPicker.open()
+                    } else if (row && row.restore) {
+                        Preferences.restoreMediaFolders(preferencesScreen.foldersKind)
+                        currentIndex = 0
                     }
                 }
                 Keys.onReturnPressed: activateCurrent()
                 Keys.onEnterPressed: activateCurrent()
                 Keys.onPressed: (event) => {
                     const row = preferencesScreen.folderRows[currentIndex]
-                    if (event.key === Qt.Key_Y && row && row.folder) {
-                        GameLibrary.removeFolder(preferencesScreen.foldersKind, row.folder)
+                    if (event.key === Qt.Key_Y && preferencesScreen.canRemove(row)) {
+                        if (preferencesScreen.mediaFolders)
+                            Preferences.removeMediaFolder(preferencesScreen.foldersKind, row.folder)
+                        else
+                            GameLibrary.removeFolder(preferencesScreen.foldersKind, row.folder)
                         currentIndex = Math.min(currentIndex, count - 1)
                         event.accepted = true
                     }
@@ -421,7 +465,10 @@ FocusScope {
                 anchors.fill: parent
                 visible: preferencesScreen.view === "browse"
                 onChosen: (path) => {
-                    GameLibrary.addFolder(preferencesScreen.foldersKind, path)
+                    if (preferencesScreen.mediaFolders)
+                        Preferences.addMediaFolder(preferencesScreen.foldersKind, path)
+                    else
+                        GameLibrary.addFolder(preferencesScreen.foldersKind, path)
                     preferencesScreen.view = "folders"
                     folderList.currentIndex = preferencesScreen.folderRows.findIndex(row => row.folder === path)
                     folderList.forceActiveFocus()
@@ -461,7 +508,7 @@ FocusScope {
 
             readonly property string row: preferencesScreen.view === "choose" ? preferencesScreen.choosing
                                         : preferencesScreen.view === "folders" || preferencesScreen.view === "browse"
-                                        ? (preferencesScreen.foldersKind === "roms" ? "romFolders" : "gameFolders")
+                                        ? preferencesScreen.folderRowId(preferencesScreen.foldersKind)
                                         : preferencesScreen.rows[menu.currentIndex] || ""
 
             TileIcon {
@@ -471,7 +518,8 @@ FocusScope {
                         soundVolume: "volume",
                         notifications: "trophy", clock: "clock", engine: "globe", news: "list", dim: "moon",
                         startup: "power", performance: "gauge",
-                        mouse: "controller", gameFolders: "folder", romFolders: "folder" })[parent.row] || ""
+                        mouse: "controller", gameFolders: "folder", romFolders: "folder",
+                        musicFolders: "music", videoFolders: "play", pictureFolders: "picture" })[parent.row] || ""
                 color: "#2E3336"
             }
             Text {
@@ -648,6 +696,7 @@ FocusScope {
                  : preferencesScreen.view === "browse" ? "Open" : "Select"
             visible: preferencesScreen.view === "folders"
                      ? !!(preferencesScreen.folderRows[folderList.currentIndex] || {}).add
+                       || !!(preferencesScreen.folderRows[folderList.currentIndex] || {}).restore
                      : preferencesScreen.view !== "menu"
                        || (preferencesScreen.usable(preferencesScreen.rows[menu.currentIndex])
                            && preferencesScreen.rows[menu.currentIndex] !== "soundVolume")
@@ -657,7 +706,7 @@ FocusScope {
             button: "Y"
             label: "Remove"
             visible: preferencesScreen.view === "folders"
-                     && !!(preferencesScreen.folderRows[folderList.currentIndex] || {}).folder
+                     && preferencesScreen.canRemove(preferencesScreen.folderRows[folderList.currentIndex])
         }
     }
 
@@ -755,7 +804,7 @@ FocusScope {
         }
     }
 
-    // One of your folders, or Add a Folder at the end
+    // One of your folders, then Add a Folder (and Restore Default)
     component FolderRow: Rectangle {
         id: folderRow
         required property int index
@@ -771,7 +820,7 @@ FocusScope {
             x: 30
             anchors.verticalCenter: parent.verticalCenter
             width: 36; height: 36
-            name: folderRow.modelData.add ? "plus" : "folder"
+            name: folderRow.modelData.add ? "plus" : folderRow.modelData.restore ? "home" : "folder"
             color: folderRow.ink
         }
         Text {
@@ -780,7 +829,7 @@ FocusScope {
             width: parent.width - x - 45
             text: folderRow.modelData.label
             color: folderRow.ink
-            font.pixelSize: folderRow.modelData.add ? 36 : 30
+            font.pixelSize: folderRow.modelData.folder ? 30 : 36
             elide: Text.ElideMiddle
         }
         Column {

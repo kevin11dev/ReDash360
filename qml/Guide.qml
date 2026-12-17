@@ -35,7 +35,10 @@ FocusScope {
     property var afterQuit: null
     // What the confirm box asks: [question, note, yes, no]
     property var question: []
+    // A list instead of the blade's rows: Open Apps, or your folders to choose from
     property var openList: null
+    readonly property bool listingFolders: openList !== null && openList.length > 0 && openList[0].folder !== undefined
+    property int listFrom: 0                    // the row to go back to (-1: Select Music)
     property Item returnFocusTo: null
     property int tab: 1                         // opens on your gamertag blade
     property bool inControls: false             // on the media buttons (Media blade)
@@ -86,9 +89,9 @@ FocusScope {
             { label: "Play " + Launcher.lastName, image: guide.lastCover,
               run: () => Launcher.play(Launcher.lastName, Launcher.lastCommand) } ]) },
         { title: "Media", media: true, rows: [
-            { label: "System Video Player", run: () => guide.openPlayer(AppLibrary.videoApps(), StandardPaths.MoviesLocation) },
-            { label: "System Music Player", run: () => guide.openPlayer(AppLibrary.musicApps(), StandardPaths.MusicLocation) },
-            { label: "Picture Viewer", run: () => guide.openFolder(StandardPaths.PicturesLocation) } ] },
+            { label: "System Video Player", asks: true, run: () => guide.openPlayer(AppLibrary.videoApps(), "videos", 0) },
+            { label: "System Music Player", asks: true, run: () => guide.openPlayer(AppLibrary.musicApps(), "music", 1) },
+            { label: "Picture Viewer", asks: true, run: () => guide.openFolders("pictures", 2) } ] },
         { title: "Settings", rows: [
             { label: "Profile", dashboard: true, run: () => guide.profileRequested() },
             { label: "Preferences", dashboard: true, run: () => guide.preferencesRequested() },
@@ -96,7 +99,7 @@ FocusScope {
     ]
 
     // The Media blade's row above its buttons: your music, to pick from
-    readonly property var selectMusic: ({ label: "Select Music", run: () => guide.openFolder(StandardPaths.MusicLocation) })
+    readonly property var selectMusic: ({ label: "Select Music", asks: true, run: () => guide.openFolders("music", -1) })
 
     // Media buttons along the bottom of the Media blade. They control whatever
     // is playing (Spotify, a browser, ...), the one NowPlaying shows. Play is
@@ -181,25 +184,44 @@ FocusScope {
 
     // The app you opened last of these (or the first one), or the folder when
     // you have none
-    function openPlayer(apps, folder) {
+    function openPlayer(apps, kind, from) {
         const recent = Launcher.recents.find(r => r.kind === "app" && apps.some(app => app.command === r.command))
         const app = recent ? apps.find(app => app.command === recent.command) : apps[0]
-        if (app)
+        if (app) {
+            close()
             Launcher.openApp(app.name, app.command, app.icon)
-        else
-            openFolder(folder)
+        } else {
+            openFolders(kind, from)
+        }
     }
 
-    function openFolder(location) {
-        Qt.openUrlExternally(StandardPaths.writableLocation(location))
+    // Your music, video or picture folders (Settings > Preferences): one
+    // opens straight away, more are listed here to choose from. from: the
+    // row B goes back to (-1: Select Music)
+    function openFolders(kind, from) {
+        const folders = Preferences.mediaFolders(kind)
+        if (folders.length === 1) {
+            close()
+            Preferences.openFolder(folders[0])
+            return
+        }
+        const names = Preferences.folderLabels(folders)
+        listFrom = from
+        atSelectMusic = false
+        inControls = false
+        openList = folders.map((folder, i) => ({ folder: folder, label: names[i], icon: "folder" }))
+        list.currentIndex = 0
     }
 
     function activateCurrent() {
-        if (openList !== null) {                // Open Apps: to that one
-            const window = openList[list.currentIndex]
-            if (window && window.id !== "") {
+        if (openList !== null) {
+            const item = openList[list.currentIndex]
+            if (item && item.folder) {          // one of your folders: open it
                 close()
-                Launcher.switchTo(window.id)
+                Preferences.openFolder(item.folder)
+            } else if (item && item.id) {       // Open Apps: to that one
+                close()
+                Launcher.switchTo(item.id)
             }
             return
         }
@@ -232,13 +254,17 @@ FocusScope {
             return { id: window.id, label: found ? found.app.name : window.title,
                      image: icon !== "" ? "image://appicon/" + icon : "", icon: icon !== "" ? "" : "apps" }
         })
+        listFrom = 0
         openList = shown.length > 0 ? shown : [{ id: "", label: "Nothing's open", image: "", icon: "" }]
         list.currentIndex = 0
     }
 
-    function hideOpenApps() {
+    // B in a list: back on the row it came from
+    function hideList() {
         openList = null
-        list.currentIndex = 0                   // back on Open Apps
+        if (listFrom < 0)
+            atSelectMusic = true
+        list.currentIndex = Math.max(0, listFrom)
     }
 
     // X in Open Apps: close that one, the way its X would
@@ -425,7 +451,7 @@ FocusScope {
                 ListView {
                     id: list
                     width: parent.width
-                    height: guide.current.media ? 326 : parent.height
+                    height: guide.current.media && guide.openList === null ? 326 : parent.height
                     model: guide.openList !== null ? guide.openList : guide.current.rows
                     interactive: false
                     keyNavigationEnabled: true
@@ -456,7 +482,7 @@ FocusScope {
                             return
                         } else if (currentIndex < count - 1) {
                             currentIndex++
-                        } else if (guide.current.media) {
+                        } else if (guide.current.media && guide.openList === null) {
                             guide.atSelectMusic = true
                         }
                     }
@@ -472,11 +498,11 @@ FocusScope {
                     }
                     Keys.onReturnPressed: guide.activateCurrent()
                     Keys.onEnterPressed: guide.activateCurrent()
-                    Keys.onEscapePressed: guide.openList !== null ? guide.hideOpenApps() : guide.close()
+                    Keys.onEscapePressed: guide.openList !== null ? guide.hideList() : guide.close()
                     Keys.onPressed: (event) => {
                         const left = event.key === Qt.Key_Left, right = event.key === Qt.Key_Right
                         if (guide.openList !== null && (event.key === Qt.Key_Q || event.key === Qt.Key_E || left || right))
-                            guide.openList = null           // another blade: Open Apps closes
+                            guide.openList = null           // another blade: the list closes
                         if (guide.inControls && (left || right)) {
                             // Left/right move between the media buttons
                             guide.control = Math.max(0, Math.min(guide.mediaControls.length - 1,
@@ -492,7 +518,8 @@ FocusScope {
                             guide.goHome()
                             event.accepted = true
                         } else if (event.key === Qt.Key_X && guide.openList !== null) {
-                            guide.closeOpen()
+                            if (!guide.listingFolders)
+                                guide.closeOpen()
                             event.accepted = true
                         } else if (event.key === Qt.Key_X) {
                             guide.close()
@@ -609,7 +636,7 @@ FocusScope {
 
                 // Media blade only: "Select Music" and the playback buttons
                 Column {
-                    visible: guide.current.media === true
+                    visible: guide.current.media === true && guide.openList === null
                     y: 326
                     width: parent.width
 
@@ -780,9 +807,9 @@ FocusScope {
         Row {
             x: 548; y: 793
             spacing: 30
-            ButtonHint { button: "A"; label: guide.openList !== null ? "Switch To" : "Select" }
+            ButtonHint { button: "A"; label: guide.listingFolders ? "Open" : guide.openList !== null ? "Switch To" : "Select" }
             ButtonHint { button: "B"; label: "Back" }
-            ButtonHint { button: "X"; label: guide.openList !== null ? "Close" : "Sign Out" }
+            ButtonHint { button: "X"; label: guide.openList !== null ? "Close" : "Sign Out"; visible: !guide.listingFolders }
             ButtonHint { button: "Y"; label: "Xbox Home" }
         }
     }

@@ -80,6 +80,19 @@ QtObject {
     // "" = how your region writes the time, "12" = 3:45 PM, "24" = 15:45
     readonly property string clock: saved.clock
 
+    // Music, Video and Picture Folders: where the dashboard and the Guide take
+    // you for each kind ("music", "videos" or "pictures"). Saved as
+    // {"music": ["/home/me/Music", "/run/media/me/HDD/Music"], ...}; a kind
+    // that isn't in there uses its usual folder (~/Music, ~/Videos, ~/Pictures)
+    readonly property var savedMediaFolders: {
+        try {
+            const folders = JSON.parse(saved.mediaFolders)
+            return folders !== null && typeof folders === "object" ? folders : {}
+        } catch (error) {
+            return {}
+        }
+    }
+
     // Where the search tab looks on the web
     readonly property var searchEngines: [
         { id: "google", name: "Google", site: "google.com", url: "https://www.google.com/search?q=" },
@@ -145,6 +158,90 @@ QtObject {
         saved.newsSite = id
     }
 
+    // ---- Music, Video and Picture Folders --------------------------------------
+
+    // A kind's usual folder, as a path
+    function defaultMediaFolder(kind) {
+        const location = kind === "music" ? StandardPaths.MusicLocation
+                       : kind === "videos" ? StandardPaths.MoviesLocation
+                       : StandardPaths.PicturesLocation
+        return localPath(StandardPaths.writableLocation(location))
+    }
+
+    // Have you changed this kind's folders from the usual one?
+    function mediaFoldersChanged(kind) {
+        const folders = savedMediaFolders[kind]
+        return Array.isArray(folders) && folders.length > 0
+    }
+
+    // A kind's folders: yours, or the usual one
+    function mediaFolders(kind) {
+        return mediaFoldersChanged(kind) ? savedMediaFolders[kind].slice() : [defaultMediaFolder(kind)]
+    }
+
+    function setMediaFolders(kind, folders) {
+        const all = Object.assign({}, savedMediaFolders)
+        if (folders.length === 0 || (folders.length === 1 && folders[0] === defaultMediaFolder(kind)))
+            delete all[kind]                    // the usual one again
+        else
+            all[kind] = folders
+        saved.mediaFolders = JSON.stringify(all)
+    }
+
+    function addMediaFolder(kind, path) {
+        const folder = localPath(path).replace(/(.)\/+$/, "$1")      // no / on the end
+        const folders = mediaFolders(kind)
+        if (folder !== "" && !folders.includes(folder))
+            setMediaFolders(kind, folders.concat([folder]))
+    }
+
+    // The last one you remove leaves the usual one
+    function removeMediaFolder(kind, path) {
+        setMediaFolders(kind, mediaFolders(kind).filter(folder => folder !== path))
+    }
+
+    function restoreMediaFolders(kind) {
+        setMediaFolders(kind, [])
+    }
+
+    // A folder's name, for lists ("/run/media/me/HDD/Music" -> "Music")
+    function folderName(path) {
+        const parts = path.split("/").filter(part => part !== "")
+        return parts.length > 0 ? parts[parts.length - 1] : path
+    }
+
+    // Names for a list of folders, to choose from: "Music", or "Music (HDD)"
+    // where two have the same name
+    function folderLabels(folders) {
+        const names = folders.map(folder => folderName(folder))
+        return folders.map((folder, i) => {
+            if (names.filter(name => name === names[i]).length === 1)
+                return names[i]
+            const parts = folder.split("/").filter(part => part !== "")
+            return parts.length > 1 ? names[i] + " (" + parts[parts.length - 2] + ")" : folder
+        })
+    }
+
+    // Open a folder in your file manager
+    function openFolder(path) {
+        Qt.openUrlExternally(folderUrl(path))
+    }
+
+    // "file:///home/me/My%20Music" -> "/home/me/My Music" (and "file:///C:/Music" -> "C:/Music")
+    function localPath(pathOrUrl) {
+        const text = pathOrUrl.toString()
+        if (!text.startsWith("file:"))
+            return text
+        return decodeURIComponent(text.replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1")
+    }
+
+    // ...and back: "/home/me/My Music" -> "file:///home/me/My%20Music"
+    function folderUrl(path) {
+        const parts = path.replace(/\\/g, "/").split("/")
+        return "file://" + (path.startsWith("/") ? "" : "/")
+               + parts.map(part => /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)).join("/")
+    }
+
     // The web page with your search engine's results for text
     function webSearch(text) {
         return searchEngine.url + encodeURIComponent(text)
@@ -176,5 +273,6 @@ QtObject {
         property string clock
         property string searchEngine: "google"
         property string newsSite: "gamingonlinux"
+        property string mediaFolders: "{}"
     }
 }
