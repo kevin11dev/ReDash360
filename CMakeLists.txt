@@ -133,6 +133,8 @@ qt_add_qml_module(appReDash360
         src/gameoptions.h src/gameoptions.cpp
         src/screendim.h src/screendim.cpp
         src/soundpacks.h src/soundpacks.cpp
+        src/nowplaying.h src/nowplaying.cpp
+        src/nowplaying.h src/nowplaying.cpp
 )
 
 # The page a phone opens to be a controller (phonecontrollers.cpp serves it)

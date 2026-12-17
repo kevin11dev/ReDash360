@@ -99,15 +99,24 @@ FocusScope {
     readonly property var selectMusic: ({ label: "Select Music", run: () => guide.openFolder(StandardPaths.MusicLocation) })
 
     // Media buttons along the bottom of the Media blade. They control whatever
-    // is playing (Spotify, a browser, ...) through playerctl on Linux.
+    // is playing (Spotify, a browser, ...), the one NowPlaying shows. Play is
+    // Pause while something plays, and Shuffle is lit while it's on
     readonly property var mediaControls: [
-        { icon: "playSolid", command: "playerctl play-pause" },
-        { icon: "previous", command: "playerctl previous" },
-        { icon: "stop", command: "playerctl stop" },
-        { icon: "next", command: "playerctl next" },
-        { icon: "shuffle", command: "playerctl shuffle Toggle" },
-        { icon: "volume", command: "playerctl volume 0.1+" }
+        { icon: "playSolid", playingIcon: "pause", run: () => NowPlaying.playPause() },
+        { icon: "previous", run: () => NowPlaying.previous() },
+        { icon: "stop", run: () => NowPlaying.stop() },
+        { icon: "next", run: () => NowPlaying.next() },
+        { icon: "shuffle", lit: () => NowPlaying.shuffle, run: () => NowPlaying.toggleShuffle() },
+        { icon: "volume", run: () => NowPlaying.volumeUp() }
     ]
+
+    // While the Media blade is open, its song's time moves along
+    Binding {
+        target: NowPlaying
+        property: "watching"
+        value: true
+        when: guide.visible && guide.current.media === true
+    }
 
     readonly property var current: blades[tab]
 
@@ -195,7 +204,7 @@ FocusScope {
             return
         }
         if (inControls) {
-            Launcher.run(mediaControls[control].command)    // the guide stays open
+            mediaControls[control].run()        // the guide stays open
             return
         }
         const row = atSelectMusic ? selectMusic : current.rows[list.currentIndex]
@@ -493,6 +502,111 @@ FocusScope {
                     }
                 }
 
+                // Media blade only: what's playing, under its rows. The cover,
+                // the song, who it's by and on what, and how far in it is
+                Item {
+                    id: nowPlaying
+                    visible: guide.current.media === true && guide.openList === null && NowPlaying.available
+                    y: list.count * 63
+                    width: parent.width
+                    height: 326 - y
+
+                    function time(ms) {
+                        const seconds = Math.floor(ms / 1000)
+                        const minutes = Math.floor(seconds / 60)
+                        const hours = Math.floor(minutes / 60)
+                        const ss = String(seconds % 60).padStart(2, "0")
+                        return hours > 0 ? hours + ":" + String(minutes % 60).padStart(2, "0") + ":" + ss
+                                         : minutes + ":" + ss
+                    }
+
+                    Rectangle {
+                        id: cover
+                        x: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 105; height: 105
+                        color: "#D9E0E3"
+
+                        TileIcon {                          // no cover: a note
+                            anchors.centerIn: parent
+                            width: 48; height: 48
+                            name: "music"
+                            color: "#8A959B"
+                            visible: art.status !== Image.Ready
+                        }
+                        Image {
+                            id: art
+                            anchors.fill: parent
+                            source: NowPlaying.art
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            sourceSize.width: 210
+                            sourceSize.height: 210
+                        }
+                    }
+
+                    Column {
+                        anchors.left: cover.right
+                        anchors.leftMargin: 20
+                        anchors.right: parent.right
+                        anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+
+                        Text {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: NowPlaying.title !== "" ? NowPlaying.title : NowPlaying.player
+                            color: "#111111"
+                            font.pixelSize: 30
+                        }
+                        Text {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: [NowPlaying.artist, NowPlaying.player].filter(part => part !== "").join("  ·  ")
+                            color: "#4A5257"
+                            font.pixelSize: 24
+                            visible: NowPlaying.title !== ""
+                        }
+                        Item {                              // how far in: a bar, and the times either side
+                            width: parent.width
+                            height: 30
+                            visible: NowPlaying.length > 0
+
+                            Text {
+                                id: elapsed
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: nowPlaying.time(NowPlaying.position)
+                                color: "#5A6368"
+                                font.pixelSize: 20
+                            }
+                            Rectangle {
+                                anchors.left: elapsed.right
+                                anchors.leftMargin: 12
+                                anchors.right: total.left
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 6
+                                color: "#CED4D6"
+
+                                Rectangle {
+                                    width: parent.width * Math.min(1, NowPlaying.position / Math.max(1, NowPlaying.length))
+                                    height: parent.height
+                                    color: Preferences.tint("#008E00")
+                                }
+                            }
+                            Text {
+                                id: total
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: nowPlaying.time(NowPlaying.length)
+                                color: "#5A6368"
+                                font.pixelSize: 20
+                            }
+                        }
+                    }
+                }
+
                 // Media blade only: "Select Music" and the playback buttons
                 Column {
                     visible: guide.current.media === true
@@ -524,8 +638,9 @@ FocusScope {
                                 TileIcon {
                                     anchors.centerIn: parent
                                     width: 40; height: 40
-                                    name: modelData.icon
-                                    color: parent.selected ? "white" : "#3A4246"
+                                    name: NowPlaying.playing && modelData.playingIcon ? modelData.playingIcon : modelData.icon
+                                    color: parent.selected ? "white"
+                                         : modelData.lit && modelData.lit() ? Preferences.tint("#008E00") : "#3A4246"
                                 }
                                 Rectangle {                     // divider on the right
                                     anchors.right: parent.right

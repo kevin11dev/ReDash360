@@ -139,6 +139,7 @@ var shapes = {
         line: "M17.5,14 V37 M40.5,9 V33"
     },
     // Media buttons
+    pause: { fill: "M12,8 H20 V40 H12 Z M28,8 H36 V40 H28 Z" },
     playSolid: {
         fill: "M13,7 L41,24 L13,41 Z"
     },
